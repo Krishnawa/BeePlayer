@@ -37,6 +37,6 @@ print(sp.run(["adb","install","-g","app/build/outputs/apk/release/app-release.ap
 sh("logcat","-c"); sh("shell","am","start","-W","-n",P+"/.MainActivity"); time.sleep(9)
 say("home"); shot("home")
 steps=sys.modules[__name__]
-exec(open(".github/emulator/steps.py").read())
+exec(open(".github/emulator/"+sys.argv[1]+".py").read())
 print("## LOGCAT"); print(sh("shell","logcat -d -v brief AndroidRuntime:E bee:* *:S | tail -80").decode()); print(sh("shell","pidof",P))
 print("## media", sh("shell","dumpsys media_session | grep -A12 beeplayer | head -30").decode())

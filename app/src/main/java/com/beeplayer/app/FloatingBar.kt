@@ -26,7 +26,7 @@ class FloatingBar(private val context: Context) {
         var appOpen = false
             set(v) { field = v; if (v) closed = false; Player.onChange() }
         private var closed = false
-        private const val HONEY = 0xFFFFC145.toInt()
+        private const val HONEY = 0xFFFFC24B.toInt()
         private const val INK = 0xFF17130A.toInt()
     }
 

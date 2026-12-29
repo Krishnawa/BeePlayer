@@ -301,20 +301,22 @@ private fun Spectrum(live: LiveFrame?, rate: Int, modifier: Modifier) {
     Canvas(modifier) {
         val foot = 18.dp.toPx()
         val h = size.height - foot
+        val left = 44.dp.toPx()   // room for the scale, so bars never cover it
+        val wide = size.width - left
         fun y(db: Float) = h * (db / Analyzer.FLOOR).coerceIn(0f, 1f)
         for (db in listOf(0f, -40f, -80f)) {
-            drawLine(line, Offset(0f, y(db)), Offset(size.width, y(db)))
+            drawLine(line, Offset(left, y(db)), Offset(size.width, y(db)))
             label(m, "${db.toInt()} dB", 0f, y(db) + 1.dp.toPx(), ink, style, false)
         }
-        val w = size.width / Analyzer.BANDS
+        val w = wide / Analyzer.BANDS
         for (i in shown.indices) {
             val v = live?.bands?.get(i) ?: Analyzer.FLOOR
             shown[i] = maxOf(v, shown[i] - 2.2f)
             val top = y(shown[i])
-            if (h - top > 1) drawRoundRect(accent, Offset(i * w + .5.dp.toPx(), top), Size(w - 1.dp.toPx(), h - top), CornerRadius(1.5.dp.toPx()))
+            if (h - top > 1) drawRoundRect(accent, Offset(left + i * w + .5.dp.toPx(), top), Size(w - 1.dp.toPx(), h - top), CornerRadius(1.5.dp.toPx()))
         }
         val end = rate / 2f
-        fun x(f: Float) = size.width * (ln(f / 20f) / ln(end / 20f))
+        fun x(f: Float) = left + wide * (ln(f / 20f) / ln(end / 20f))
         val marks = listOf(100f to "100", 1000f to "1k", 5000f to "5k") + (if (end > 30000) listOf(20000f to "20k", end to "${(end / 1000).toInt()}k") else listOf(end to "${(end / 1000).toInt()} kHz"))
         marks.forEach { (f, t) -> label(m, t, x(f), h + 3.dp.toPx(), ink, style) }
         if (end > 30000) drawLine(ink.copy(alpha = .6f), Offset(x(20000f), 0f), Offset(x(20000f), h), 1.dp.toPx())

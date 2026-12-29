@@ -165,7 +165,7 @@ fun Cover(song: Song, modifier: Modifier, corner: Dp = 12.dp) {
     val c = LocalBee.current
     Box(modifier.clip(RoundedCornerShape(corner)).background(Brush.linearGradient(listOf(c.glassTop, c.glassLow))), Alignment.Center) {
         if (art != null) Image(art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.primary.copy(.7f))
+        else Icon(Icons.Rounded.MusicNote, null, Modifier.fillMaxSize(.4f), tint = MaterialTheme.colorScheme.primary.copy(.7f))
     }
 }
 
@@ -182,7 +182,7 @@ fun LivingCover(song: Song, modifier: Modifier) {
     val size by animateFloatAsState(if (playing) 1f else .9f, spring(dampingRatio = .7f, stiffness = 180f), label = "cover")
     val drift = rememberInfiniteTransition(label = "drift")
     val t by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(16000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "drift")
-    Box(modifier.scale(size).shadow(30.dp, RoundedCornerShape(28.dp), spotColor = MaterialTheme.colorScheme.primary.copy(.6f)).clip(RoundedCornerShape(28.dp))) {
+    Box(modifier.scale(size).shadow(30.dp, RoundedCornerShape(28.dp), spotColor = MaterialTheme.colorScheme.primary.copy(.6f)).clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         val live = Prefs.movingCovers && playing
         Cover(song, Modifier.fillMaxSize().graphicsLayer {
             if (live) { scaleX = 1.04f + t * .08f; scaleY = scaleX; translationX = (t - .5f) * this.size.width * .03f }

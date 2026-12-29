@@ -44,7 +44,7 @@ data class Entry(val name: String, val url: String, val folder: Boolean)
 
 /** Music folders on Windows, NAS and Linux servers (SMB 2 and 3). */
 object Network {
-    private val AUDIO = setOf("flac", "wav", "mp3", "m4a", "aac", "ogg", "opus", "alac")
+    private val AUDIO = setOf("flac", "wav", "mp3", "m4a", "aac", "ogg", "opus", "alac", "ac3", "eac3", "ec3", "dsf", "dff")
     var folders by mutableStateOf(listOf<NetFolder>()); private set
     var songs by mutableStateOf(listOf<Song>()); private set
     /** What a running scan is doing, or the last problem. Empty when idle. */
@@ -234,6 +234,8 @@ object Network {
                 fallback.copy(title = t["TITLE"] ?: fallback.title, artist = t["ARTIST", "ALBUMARTIST"] ?: fallback.artist,
                     album = t["ALBUM"] ?: fallback.album, durationMs = d.format.durationMs,
                     track = t["TRACKNUMBER"]?.substringBefore('/')?.toIntOrNull() ?: 0)
+            } else if (url.endsWith(".dsf", true) || url.endsWith(".dff", true)) DsdReader(bytes).use { d ->
+                fallback.copy(durationMs = d.format.durationMs)
             } else bytes.use { b ->
                 val r = MediaMetadataRetriever()
                 try {

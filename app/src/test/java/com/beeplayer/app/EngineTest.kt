@@ -191,6 +191,38 @@ class EngineTest {
         assertTrue("$rms", rms < .08)
     }
 
+    @Test fun dsdTurnsIntoTheRightTone() {
+        // A small second-order modulator makes a one-second DSD64 file with a 1 kHz tone at half scale.
+        val rate = 2822400
+        val bytes = rate / 8 / 4096 * 4096
+        val bits = ByteArray(bytes)
+        var a = 0.0; var b = 0.0
+        for (i in 0 until bytes * 8) {
+            val x = .5 * sin(2 * PI * 1000 * i / rate)
+            val y = if (b >= 0) 1.0 else -1.0
+            a += x - y; b += a - y
+            if (y > 0) bits[i / 8] = (bits[i / 8].toInt() or (1 shl (i % 8))).toByte()
+        }
+        val f = java.nio.ByteBuffer.allocate(92 + bytes * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        f.put("DSD ".toByteArray()).putLong(28).putLong(f.capacity().toLong()).putLong(0)
+        f.put("fmt ".toByteArray()).putLong(52).putInt(1).putInt(0).putInt(2).putInt(2).putInt(rate).putInt(1).putLong(bytes * 8L).putInt(4096).putInt(0)
+        f.put("data".toByteArray()).putLong(12L + bytes * 2)
+        for (k in 0 until bytes / 4096) repeat(2) { f.put(bits, k * 4096, 4096) }
+        val d = DsdReader(BytesSource(f.array()))
+        assertEquals(176400, d.format.rate)
+        val out = ArrayList<Double>(); val block = PcmBlock()
+        while (d.read(block)) for (i in 0 until block.frames) { out += block.samples[2 * i]; assertEquals(block.samples[2 * i], block.samples[2 * i + 1], 0.0) }
+        assertEquals(bytes / 2, out.size)
+        // Fit a 1 kHz sine; what is left is noise.
+        val x = out.subList(1000, 1000 + 176400 / 2)
+        val w = 2 * PI * 1000 / 176400
+        val s = x.indices.sumOf { x[it] * sin(w * it) } * 2 / x.size
+        val c = x.indices.sumOf { x[it] * cos(w * it) } * 2 / x.size
+        assertEquals(.5, hypot(s, c), .005)
+        val rest = sqrt(x.indices.sumOf { (x[it] - s * sin(w * it) - c * cos(w * it)).pow(2) } / x.size)
+        assertTrue("$rest", rest < .002)
+    }
+
     @Test fun lrc() {
         val l = parseLrc("[offset:+500]\n[ar:x]\n[00:12.50][01:00.00]<00:12.50>Hello <00:13.00>you\nplain")
         assertEquals(listOf(12000L, 59500L), l.map { it.timeMs })

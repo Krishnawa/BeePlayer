@@ -29,6 +29,7 @@ fun openPcm(context: Context, song: Song): PcmSource {
     val head = try { first.readFully(0, 4) } catch (e: Exception) { first.close(); throw e }
     val magic = String(head, Charsets.ISO_8859_1)
     if (magic == "fLaC" || magic.startsWith("ID3") && song.extension == "FLAC") return FlacDecoder(first)
+    if (magic == "DSD " || magic == "FRM8") return DsdReader(first)
     if (magic == "RIFF" || magic == "RF64") {
         try { return WavReader(first) } catch (_: IOException) { return CodecSource(bytes()) }
     }
@@ -65,6 +66,7 @@ private class CodecSource(private val bytes: ByteSource) : PcmSource {
             val lossless = mime == "audio/alac" || mime == "audio/raw" || mime == "audio/flac"
             val name = when {
                 mime == "audio/mpeg" -> "MP3"; mime.startsWith("audio/mp4a") -> "AAC"; mime == "audio/raw" -> "PCM"
+                mime == "audio/eac3" || mime == "audio/eac3-joc" -> "Dolby Digital Plus"; mime == "audio/ac3" -> "Dolby Digital"
                 else -> mime.substringAfter('/').uppercase()
             }
             val bits = if (lossless) output.getInteger("bits-per-sample", 16) else 0

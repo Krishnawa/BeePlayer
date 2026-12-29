@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -250,11 +251,11 @@ private fun SignalPath(s: StreamInfo) = GlassCard(Modifier.padding(horizontal = 
             s.format.exact -> "Decoded bit for bit"
             else -> "Decoded by the phone"
         }),
-        Triple(if (s.output.path == Path.System) Icons.Rounded.PhoneAndroid else Icons.Rounded.Usb, s.output.path.label, "${s.output.bits}, ${khz(s.output.rate)}"),
+        Triple(if (s.output.path == com.beeplayer.app.Path.System) Icons.Rounded.PhoneAndroid else Icons.Rounded.Usb, s.output.path.label, "${s.output.bits}, ${khz(s.output.rate)}"),
         Triple(Icons.Rounded.Headphones, s.output.device, s.output.note))
     steps.forEachIndexed { i, (icon, title, about) ->
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(14.dp)) {
-            Icon(icon, null, Modifier.size(22.dp), if (i == 2 && s.output.path == Path.System) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+            Icon(icon, null, Modifier.size(22.dp), if (i == 2 && s.output.path == com.beeplayer.app.Path.System) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
             Column { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold); Quiet(about) }
         }
     }

@@ -9,6 +9,9 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.beeplayer.app.engine.FlacDecoder
 import com.beeplayer.app.engine.readFully
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +28,7 @@ object Covers {
     }
     private val missing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val gate = Semaphore(4)
-    var version by androidx.compose.runtime.mutableIntStateOf(0); private set
+    var version by mutableIntStateOf(0); private set
 
     private fun albumKey(s: Song) = if (s.album.startsWith("Unknown")) s.key else "${s.artist}|${s.album}"
     private fun own(c: Context, s: Song) = File(File(c.filesDir, "covers").apply { mkdirs() }, "own-" + hash(albumKey(s)))

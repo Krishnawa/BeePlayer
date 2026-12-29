@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,5 +35,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); Player.opened(intent) }
-    override fun onResume() { super.onResume(); load() }
+    override fun onResume() {
+        super.onResume(); load()
+        if (Prefs.floatingBar && !Settings.canDrawOverlays(this)) Prefs.floatingBar = false
+    }
+    override fun onStart() { super.onStart(); FloatingBar.appOpen = true }
+    override fun onStop() { super.onStop(); FloatingBar.appOpen = false }
 }

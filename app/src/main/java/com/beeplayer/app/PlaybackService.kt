@@ -16,6 +16,7 @@ import kotlinx.coroutines.*
 class PlaybackService : MediaBrowserService() {
     private lateinit var session: MediaSession
     private val scope = MainScope()
+    private val bar by lazy { FloatingBar(this) }
     private var art: Pair<Song, android.graphics.Bitmap?>? = null
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) = Player.pause()
@@ -85,6 +86,7 @@ class PlaybackService : MediaBrowserService() {
 
     private fun show() {
         val song = Player.current
+        bar.update()
         if (song != null && art?.first != song) {
             art = song to null
             scope.launch {
@@ -125,6 +127,7 @@ class PlaybackService : MediaBrowserService() {
 
     override fun onDestroy() {
         Player.onChange = {}
+        bar.hide()
         Player.pause()
         unregisterReceiver(noisy)
         scope.cancel()

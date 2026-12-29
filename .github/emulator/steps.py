@@ -14,3 +14,6 @@ tap("Network"); tap("Add a network folder"); typ("Server address","10.0.2.2"); t
 sh("shell","input","swipe","500","900","500","1200"); typ("Password",""); [sh("shell","input","keyevent","67") for _ in range(6)]; sh("shell","input","text","honey1"); back(); tap("Connect",wait=6); say("shares"); tap("Music",wait=3); say("share"); shot("net-folder"); tap("Use this folder",wait=8); say("network"); shot("network")
 tap("From The Server",wait=5); say("net playing"); shot("net-playing")
 tap("Stats",wait=2); say("stats"); shot("stats"); tap("Settings"); shot("settings"); tap("Home",wait=2); say("home end"); shot("home-end")
+sh("shell","appops","set",P,"SYSTEM_ALERT_WINDOW","allow"); tap("Settings"); sh("shell","input","swipe","500","1900","500","500","300"); time.sleep(1); shot("settings2"); tap("Floating bar"); tap("Home")
+sh("shell","am","start","-a","android.intent.action.VIEW","-d","geo:10.5,76.2"); time.sleep(8); say("over another app"); shot("floating")
+print("## front",sh("shell","dumpsys activity activities | grep -m1 topResumed").decode()); print("## overlay",sh("shell","dumpsys window windows | grep -A3 -i 'beeplayer' | head -12").decode())

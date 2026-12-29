@@ -152,6 +152,13 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> U
         GlassCard(Modifier.padding(horizontal = 16.dp)) {
             Text("Library", style = MaterialTheme.typography.titleMedium)
             SwitchRow("Bee Flow", "Keeps playing similar songs when the queue ends", Prefs.flow) { Prefs.flow = it }
+            SwitchRow("Floating bar", "Playback buttons on top of other apps, such as Google Maps", Prefs.floatingBar) { on ->
+                Prefs.floatingBar = on
+                if (on && !android.provider.Settings.canDrawOverlays(context)) runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + context.packageName)))
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("${Player.songs.size} songs"); Quiet("${Moods.measured} sorted by mood") }
                 TextButton({ Player.scan(); Network.scan() }) { Text("Scan again") }

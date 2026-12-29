@@ -17,6 +17,7 @@ android {
         applicationId = "com.beeplayer.app"
         minSdk = 31
         targetSdk = 34
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionName = version
         versionCode = version.split(".").fold(0) { n, part -> n * 100 + part.toInt() }
         buildConfigField("String", "REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: "Krishnawa/BeePlayer"}\"")
@@ -55,4 +56,6 @@ dependencies {
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
     implementation("com.google.mlkit:translate:17.0.3")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }

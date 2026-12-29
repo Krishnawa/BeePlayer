@@ -7,19 +7,19 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
-import android.os.IBinder
+import android.os.Bundle
+import android.service.media.MediaBrowserService
+import android.media.browse.MediaBrowser
 import kotlinx.coroutines.*
 
-/** Keeps playback alive in the background and handles media buttons. */
-class PlaybackService : Service() {
+/** Keeps playback alive in the background, handles media buttons, and serves the library to Android Auto. */
+class PlaybackService : MediaBrowserService() {
     private lateinit var session: MediaSession
     private val scope = MainScope()
     private var art: Pair<Song, android.graphics.Bitmap?>? = null
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) = Player.pause()
     }
-
-    override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -33,11 +33,38 @@ class PlaybackService : Service() {
                 override fun onSkipToNext() = Player.skip(1)
                 override fun onSkipToPrevious() = Player.skip(-1)
                 override fun onSeekTo(pos: Long) { Player.seek(pos) }
+                override fun onPlayFromMediaId(id: String, extras: Bundle?) { whenReady { CarLibrary.play(id) } }
+                override fun onPlayFromSearch(query: String?, extras: Bundle?) { whenReady { CarLibrary.search(query.orEmpty()) } }
             })
             isActive = true
         }
+        sessionToken = session.sessionToken
         registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         Player.onChange = { show() }
+    }
+
+    override fun onGetRoot(client: String, uid: Int, hints: Bundle?): BrowserRoot? {
+        // The song list is private: only this app, the system and Google's car and voice apps may read it.
+        val known = client == packageName || uid == android.os.Process.SYSTEM_UID ||
+            client in setOf("com.google.android.projection.gearhead", "com.google.android.googlequicksearchbox",
+                "com.google.android.carassistant", "com.android.systemui", "com.google.android.wearable.app")
+        return if (known) BrowserRoot(CarLibrary.ROOT, null) else null
+    }
+
+    override fun onLoadChildren(parent: String, result: Result<List<MediaBrowser.MediaItem>>) {
+        result.detach()
+        whenReady { scope.launch { result.sendResult(CarLibrary.children(this@PlaybackService, parent)) } }
+    }
+
+    /** A car can start the app without its screen, so the library may still have to load. */
+    private fun whenReady(block: () -> Unit) {
+        scope.launch {
+            if (!Player.loaded) {
+                Player.scan()
+                withTimeoutOrNull(8000) { while (!Player.loaded) delay(50) }
+            }
+            block()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -73,7 +100,8 @@ class PlaybackService : Service() {
             .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art?.second).build())
         session.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO)
+                PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_PLAY_FROM_MEDIA_ID or PlaybackState.ACTION_PLAY_FROM_SEARCH)
             .setState(if (Player.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                 Player.positionMs, if (Sound.pure) 1f else Sound.settings.speed)
             .build())
@@ -91,7 +119,8 @@ class PlaybackService : Service() {
             .addAction(action("next", android.R.drawable.ic_media_next, "Next"))
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
-        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        // Android refuses this while the app is only open in a car and has not started playing.
+        runCatching { startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) }
     }
 
     override fun onDestroy() {

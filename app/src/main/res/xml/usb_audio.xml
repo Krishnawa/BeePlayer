@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Class 1 is audio. Android offers BeePlayer when such a device is plugged in. -->
+<resources><usb-device class="1" /></resources>

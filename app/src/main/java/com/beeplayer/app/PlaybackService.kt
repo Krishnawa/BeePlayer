@@ -1,34 +1,32 @@
-package com.lumen.player
+package com.beeplayer.app
 
 import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
-import android.media.*
+import android.media.AudioManager
+import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
+import kotlinx.coroutines.*
 
 /** Keeps playback alive in the background and handles media buttons. */
 class PlaybackService : Service() {
     private lateinit var session: MediaSession
+    private val scope = MainScope()
+    private var art: Pair<Song, android.graphics.Bitmap?>? = null
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) = Player.pause()
-    }
-    private val devices = object : AudioDeviceCallback() {
-        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            if (removed.any { it.isSink }) Player.pause()
-        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        Player.init(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("play", "Playback", NotificationManager.IMPORTANCE_LOW))
-        session = MediaSession(this, "lumen").apply {
+        session = MediaSession(this, "bee").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = Player.resume()
                 override fun onPause() = Player.pause()
@@ -39,7 +37,6 @@ class PlaybackService : Service() {
             isActive = true
         }
         registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
-        getSystemService(AudioManager::class.java).registerAudioDeviceCallback(devices, Handler(Looper.getMainLooper()))
         Player.onChange = { show() }
     }
 
@@ -61,16 +58,31 @@ class PlaybackService : Service() {
 
     private fun show() {
         val song = Player.current
+        if (song != null && art?.first != song) {
+            art = song to null
+            scope.launch {
+                val b = Covers.small(this@PlaybackService, song)
+                if (art?.first == song) { art = song to b; show() }
+            }
+        }
+        if (song != null) session.setMetadata(MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, song.title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, song.artist)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, song.album)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, song.durationMs)
+            .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art?.second).build())
         session.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                 PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO)
             .setState(if (Player.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                Player.positionMs, 1f)
+                Player.positionMs, if (Sound.pure) 1f else Sound.settings.speed)
             .build())
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, "play")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(song?.title ?: "Lumen Player")
+            .setSmallIcon(R.drawable.ic_bee)
+            .setLargeIcon(art?.second)
+            .setOngoing(Player.playing)
+            .setContentTitle(song?.title ?: "BeePlayer")
             .setContentText(song?.artist ?: "")
             .setContentIntent(open)
             .addAction(action("prev", android.R.drawable.ic_media_previous, "Previous"))
@@ -86,7 +98,7 @@ class PlaybackService : Service() {
         Player.onChange = {}
         Player.pause()
         unregisterReceiver(noisy)
-        getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(devices)
+        scope.cancel()
         session.release()
         super.onDestroy()
     }

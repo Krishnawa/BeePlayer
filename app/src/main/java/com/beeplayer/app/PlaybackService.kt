@@ -115,10 +115,10 @@ class PlaybackService : MediaBrowserService() {
             .setContentTitle(song?.title ?: "BeePlayer")
             .setContentText(song?.artist ?: "")
             .setContentIntent(open)
-            .addAction(action("prev", android.R.drawable.ic_media_previous, "Previous"))
+            .addAction(action("prev", R.drawable.ic_previous, "Previous"))
             .addAction(action("toggle",
-                if (Player.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play, "Play/Pause"))
-            .addAction(action("next", android.R.drawable.ic_media_next, "Next"))
+                if (Player.playing) R.drawable.ic_pause else R.drawable.ic_play, "Play/Pause"))
+            .addAction(action("next", R.drawable.ic_next, "Next"))
             .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
             .build()
         // Android refuses this while the app is only open in a car and has not started playing.

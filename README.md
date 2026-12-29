@@ -11,7 +11,7 @@ A hi-res music player for Android 12 and newer, with its own sound engine, BeeCo
 - **Moods, stats and Bee Flow** learn from your library and your listening, on the phone.
 
 - **Android Auto** shows moods, recent songs, albums and artists, and takes voice requests.
-- **Floating bar** keeps playback buttons on top of other apps, such as Google Maps. Turn it on in Settings. If Android 15 blocks the permission, open the phone's app info for BeePlayer, tap the three dots and choose **Allow restricted settings**.
+- **Floating bar** keeps big, glove-friendly play, next and volume buttons on top of other apps, such as Google Maps. Turn it on in Settings. If Android 15 blocks the permission, open the phone's app info for BeePlayer, tap the three dots and choose **Allow restricted settings**.
 
 ## Install
 Download the newest APK from [Releases](../../releases). The app checks there each time it opens and offers updates.

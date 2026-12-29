@@ -242,6 +242,7 @@ class AudioEngine(
                     if (heard !== song) { source?.close(); song = heard; source = openPcm(context, song) }
                     source!!.seek(target)
                     output?.flush()
+                    output?.analyzer?.newTrack()
                     segments.clear(); fresh = true
                 }
                 if (paused) { output?.pause(); Thread.sleep(20); continue }
@@ -279,6 +280,7 @@ class AudioEngine(
                 if (stereo.size < frames * 2) stereo = DoubleArray(frames * 2)
                 toStereo(block.samples, f.channels, frames, stereo)
                 val sound = settings()
+                o.analyzer.recording(stereo, frames)
                 val wantSpeed = if (pure) 1f else sound.speed
                 if (fresh || wantSpeed != speed) {
                     speed = wantSpeed; fresh = false

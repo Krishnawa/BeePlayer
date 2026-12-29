@@ -35,8 +35,12 @@ class LiveFrame(
     val at: Long,
     val bands: FloatArray,
     val peakL: Float, val peakR: Float, val rmsL: Float, val rmsR: Float,
-    val kbps: Int, val usedBits: Int, val topHz: Float, val reductionDb: Float
+    val kbps: Int, val usedBits: Int, val topHz: Float, val reductionDb: Float,
+    /** About the recording itself, before any processing, since the song began or was last moved. */
+    val recording: Recording
 )
+
+data class Recording(val clips: Int, val peakDb: Float, val loudnessDb: Float) { val dynamicsDb get() = peakDb - loudnessDb }
 
 /** Measures the signal on its way to the output, about 25 times a second. */
 class Analyzer(private val rate: Int) {
@@ -66,6 +70,20 @@ class Analyzer(private val rate: Int) {
     private val ring = ArrayDeque<LiveFrame>()
     private val history = ArrayDeque<LongArray>() // position, kbps
 
+    private var clips = 0; private var runL = 0; private var runR = 0
+    private var top = 0.0; private var energy = 0.0; private var heard = 0L
+
+    /** Checks the untouched recording. Three or more samples in a row at the limit count as one clip. */
+    fun recording(x: DoubleArray, n: Int) {
+        for (i in 0 until n) {
+            val l = abs(x[2 * i]); val r = abs(x[2 * i + 1])
+            if (l >= .9999) { if (++runL == 3) clips++ } else runL = 0
+            if (r >= .9999) { if (++runR == 3) clips++ } else runR = 0
+            top = max(top, max(l, r)); energy += l * l + r * r
+        }
+        heard += n
+    }
+
     /** Tells the analyzer about the file data behind the next samples. */
     fun source(frames: Int, bytes: Int, mask: Int, bits: Int, sourceRate: Int) {
         recent.addLast(intArrayOf(frames, bytes, mask)); recentFrames += frames
@@ -76,7 +94,7 @@ class Analyzer(private val rate: Int) {
         used = if (bits == 0 || or == 0) 0 else 32 - Integer.numberOfTrailingZeros(or)
     }
 
-    fun newTrack() { recent.clear(); recentFrames = 0; topHz = 0f }
+    fun newTrack() { recent.clear(); recentFrames = 0; topHz = 0f; clips = 0; top = 0.0; energy = 0.0; heard = 0 }
 
     @Synchronized fun clear() { ring.clear(); history.clear(); frames = 0; count = 0 }
 
@@ -107,7 +125,8 @@ class Analyzer(private val rate: Int) {
             bands[b] = db(sqrt(best) * scale)
         }
         for (b in BANDS - 1 downTo 0) if (bands[b] > -95) { topHz = max(topHz, edge(b + 1, rate).toFloat()); break }
-        val frame = LiveFrame(frames, bands, db(pl), db(pr), db(sqrt(sl / hop)), db(sqrt(sr / hop)), kbps, used, topHz, reduction)
+        val frame = LiveFrame(frames, bands, db(pl), db(pr), db(sqrt(sl / hop)), db(sqrt(sr / hop)), kbps, used, topHz, reduction,
+            Recording(clips, db(top), db(sqrt(energy / max(1L, heard * 2)))))
         synchronized(this) {
             ring.addLast(frame)
             while (ring.size > 60) ring.removeFirst()

@@ -221,6 +221,7 @@ fun QualityScreen(close: () -> Unit) {
                 BitrateGraph(history, Modifier.fillMaxWidth().height(130.dp).padding(top = 14.dp))
             }
         }
+        live?.recording?.let { r -> item { RecordingCheck(r) } }
         item {
             GlassCard(Modifier.padding(horizontal = 16.dp)) {
                 Text("Levels", style = MaterialTheme.typography.titleMedium)
@@ -232,6 +233,27 @@ fun QualityScreen(close: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun RecordingCheck(r: Recording) = GlassCard(Modifier.padding(horizontal = 16.dp)) {
+    Text("Recording check", style = MaterialTheme.typography.titleMedium)
+    Quiet("About the song's own recording, from what has played so far")
+    Fact("Clipping", if (r.clips == 0) "None" else if (r.clips == 1) "1 time" else "${r.clips} times",
+        "Moments recorded too loud, where the tops of the waves are cut flat. Many of them sound harsh.", r.clips > 0)
+    Fact("Peak", "%.1f dB".format(r.peakDb), "The loudest moment. 0 dB is the maximum.")
+    Fact("Loudness", "%.1f dB".format(r.loudnessDb), "The average level. Closer to 0 is louder.")
+    Fact("Dynamics", "%.1f dB".format(r.dynamicsDb), "The gap between the loudest moment and the average. More gives punch and contrast.")
+}
+
+@Composable
+private fun Fact(name: String, value: String, about: String, warn: Boolean = false) =
+    Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) { Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold); Quiet(about) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (warn) Icon(Icons.Rounded.Warning, null, Modifier.padding(end = 5.dp).size(16.dp), MaterialTheme.colorScheme.error)
+            Text(value, style = MaterialTheme.typography.titleSmall)
+        }
+    }
 
 @Composable
 private fun Tile(name: String, value: String, note: String, modifier: Modifier) =

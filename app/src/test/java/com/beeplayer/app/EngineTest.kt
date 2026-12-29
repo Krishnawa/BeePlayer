@@ -117,6 +117,20 @@ class EngineTest {
         assertEquals(4608, f.kbps)
     }
 
+    @Test fun clippingIsCounted() {
+        val a = Analyzer(48000)
+        val x = DoubleArray(9600) { (1.3 * sin(2 * PI * 100 * (it / 2) / 48000)).coerceIn(-1.0, 1.0) }
+        a.recording(x, 4800); a.process(x, 4800, 0.0)
+        val r = a.at(Long.MAX_VALUE)!!.recording
+        // Ten cycles, two flat tops each, on two channels.
+        assertEquals(40, r.clips)
+        assertEquals(0f, r.peakDb, .01f)
+        val b = Analyzer(48000)
+        for (i in x.indices) x[i] *= .7
+        b.recording(x, 4800); b.process(x, 4800, 0.0)
+        assertEquals(0, b.at(Long.MAX_VALUE)!!.recording.clips)
+    }
+
     @Test fun tempoAndMood() {
         fun song(bpm: Int, level: Double, third: Double): Features {
             val rate = 44100

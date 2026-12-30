@@ -129,6 +129,9 @@ class EngineTest {
         assertFalse(looksLikeClip("Song.mp3", 200_000, false))
     }
 
+    @Test fun releaseNotesArePlain() = assertEquals("•  Fix lyrics", plainNotes("## What's Changed\n* Fix lyrics by @Bee in https://github.com/a/b/pull/2\n\n" +
+        "## New Contributors\n* @Bee made their first contribution in https://x.y/1\n\n**Full Changelog**: https://x.y/2"))
+
     @Test fun clippingIsCounted() {
         val a = Analyzer(48000)
         val x = DoubleArray(9600) { (1.3 * sin(2 * PI * 100 * (it / 2) / 48000)).coerceIn(-1.0, 1.0) }

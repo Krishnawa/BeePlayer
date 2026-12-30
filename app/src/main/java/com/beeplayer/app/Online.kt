@@ -196,7 +196,7 @@ object Updater {
         if (!isNewer(version, BuildConfig.VERSION_NAME)) return@withContext null
         val assets = j.getJSONArray("assets")
         (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.getString("name").endsWith(".apk") }
-            ?.let { Update(version, j.optString("body").trim(), it.getString("browser_download_url"), it.getLong("size")) }
+            ?.let { Update(version, com.beeplayer.app.engine.plainNotes(j.optString("body")), it.getString("browser_download_url"), it.getLong("size")) }
     }
 
     suspend fun download(c: Context, u: Update, progress: (Float) -> Unit): File = withContext(Dispatchers.IO) {

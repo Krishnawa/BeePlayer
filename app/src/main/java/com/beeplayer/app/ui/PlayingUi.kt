@@ -476,7 +476,12 @@ fun LyricsScreen(close: () -> Unit) {
             // Lines fade in and out at the edges.
             drawRect(Brush.verticalGradient(0f to Color.Transparent, .14f to Color.Black, .8f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
         }, list, PaddingValues(vertical = 120.dp)) {
-            itemsIndexed(found.lines) { i, line -> LyricLine(line.text, letters?.getOrNull(i), meanings[i], if (active < 0 && !found.synced) 0 else abs(i - active)) { if (found.synced) Player.seek(line.timeMs - offset) } }
+            itemsIndexed(found.lines) { i, line ->
+                val latin = letters?.getOrNull(i)?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+                // English letters lead, so anyone can sing along. Malayalam stays first in Malayalam.
+                val lead = latin != null && found.script != Script.Malayalam
+                LyricLine(if (lead) latin!! else line.text, if (lead) line.text else latin, meanings[i], if (active < 0 && !found.synced) 0 else abs(i - active)) { if (found.synced) Player.seek(line.timeMs - offset) }
+            }
         }
         Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.Center, Alignment.CenterVertically) {
             IconButton({ Player.skip(-1) }) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(32.dp)) }
@@ -491,7 +496,7 @@ fun LyricsScreen(close: () -> Unit) {
                 IconButton({ offset -= 200; LyricsFinder.setOffset(context, song, offset) }) { Icon(Icons.Rounded.Remove, "Later") }
                 IconButton({ offset += 200; LyricsFinder.setOffset(context, song, offset) }) { Icon(Icons.Rounded.Add, "Earlier") }
             }
-            SwitchRow("English letters", "For Indian languages, so you can sing along", Prefs.englishLetters) { Prefs.englishLetters = it }
+            SwitchRow("English letters", "Large, above the original words, for Indian languages other than Malayalam", Prefs.englishLetters) { Prefs.englishLetters = it }
             SwitchRow("English meaning", "Translated on this phone", Prefs.englishMeaning) { Prefs.englishMeaning = it }
             SwitchRow("English letters for Malayalam too", "", Prefs.englishForMalayalam) { Prefs.englishForMalayalam = it }
             SwitchRow("Find lyrics online", "Sends the song's title, artist, album and length to LRCLIB", Prefs.onlineLyrics) { Prefs.onlineLyrics = it }
@@ -502,7 +507,7 @@ fun LyricsScreen(close: () -> Unit) {
 }
 
 @Composable
-private fun LyricLine(text: String, letters: String?, meaning: String?, away: Int, click: () -> Unit) {
+private fun LyricLine(text: String, second: String?, meaning: String?, away: Int, click: () -> Unit) {
     val here = away == 0
     val fade by animateFloatAsState(when { here -> 1f; away == 1 -> .55f; away <= 3 -> .38f; else -> .25f }, tween(400), label = "fade")
     val grow by animateFloatAsState(if (here) 1f else .92f, spring(stiffness = 200f), label = "grow")
@@ -511,7 +516,7 @@ private fun LyricLine(text: String, letters: String?, meaning: String?, away: In
         .padding(horizontal = 26.dp, vertical = 11.dp).graphicsLayer { alpha = fade; scaleX = grow; scaleY = grow; transformOrigin = TransformOrigin(0f, .5f) }
         .then(if (soft > .1.dp) Modifier.blur(soft, BlurredEdgeTreatment.Unbounded) else Modifier)) {
         Text(text.ifEmpty { "♪" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        if (!letters.isNullOrBlank()) Text(letters, Modifier.padding(top = 3.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+        if (!second.isNullOrBlank()) Text(second, Modifier.padding(top = 3.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
         if (!meaning.isNullOrBlank()) Text(meaning, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge)
     }
 }

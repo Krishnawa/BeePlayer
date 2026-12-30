@@ -324,7 +324,8 @@ object Player {
         val missing = AHEAD - (queue.size - 1 - i)
         if (missing <= 0) return
         choosing = true
-        val before = queue; val list = songs.filter { it.key !in avoid }.ifEmpty { songs }
+        val before = queue; val have = before.takeLast(80).mapTo(HashSet()) { it.key }
+        val list = songs.filter { it.key !in avoid }.takeIf { l -> l.count { it.key !in have } >= missing } ?: songs
         val like = listOfNotNull(song, lead?.takeIf { it != song }, before.getOrNull(i - 1)?.takeIf { it.key !in disliked && it != lead })
         val bad = disliked.toList()
         thread(name = "bee-flow") {

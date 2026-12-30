@@ -457,7 +457,9 @@ private fun SleepDialog(close: () -> Unit) {
 
 @Composable
 fun LyricsScreen(close: () -> Unit) {
-    val song = Player.current ?: return
+    // Stays on one song while lines are being chosen, even when the next song starts.
+    var held by remember { mutableStateOf<Song?>(null) }
+    val song = held ?: Player.current ?: return
     val context = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
     var lyrics by remember(song.key) { mutableStateOf<Lyrics?>(null) }
@@ -496,11 +498,12 @@ fun LyricsScreen(close: () -> Unit) {
         }
     }
     val position = rememberPosition(100) + offset
-    val active = if (found?.synced == true) found.lines.indexOfLast { it.timeMs <= position } else -1
+    val active = if (found?.synced == true && song == Player.current) found.lines.indexOfLast { it.timeMs <= position } else -1
     val list = rememberLazyListState()
     val chosen = remember(song.key, version) { mutableStateListOf<Int>() }
     var share by remember(song.key) { mutableStateOf<List<CardLine>?>(null) }
     BackHandler(chosen.isNotEmpty()) { chosen.clear() }
+    LaunchedEffect(chosen.isEmpty(), share == null) { held = if (chosen.isNotEmpty() || share != null) song else null }
     LaunchedEffect(active) { if (chosen.isEmpty() && active >= 0 && !list.isScrollInProgress) list.animateScrollToItem(active, -list.layoutInfo.viewportSize.height / 3) }
 
     Column(Modifier.fillMaxSize()) {

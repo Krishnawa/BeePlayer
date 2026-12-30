@@ -1,4 +1,4 @@
-time.sleep(25); say("home measured"); shot("home2")
+time.sleep(10); say("home measured"); shot("home2")
 tap("Library"); tap("Quiet Lake",wait=8); say("flow started"); shot("library")
 def player():
     ns=[n for n in ui().iter("node") if n.get("text")==(CUR[0])]
@@ -6,7 +6,7 @@ def player():
 CUR=["Quiet Lake"]; player(); say("now playing"); shot("playing")
 tap("Love this song"); tap("Queue",wait=2); say("queue"); shot("queue"); tap("Pick others",wait=2); say("queue picked again"); back()
 tap("Next",wait=3); say("after next"); back()
-tap("Library"); tap("Honey Light",wait=4); CUR[0]="Honey Light"; player(); tap("Lyrics",wait=35); say("lyrics"); shot("lyrics")
+tap("Library"); tap("Honey Light",wait=4); CUR[0]="Honey Light"; player(); tap("Lyrics",wait=14); say("lyrics"); shot("lyrics")
 tap("Share lyrics",wait=2); shot("lyrics-pick"); tap("Make card",wait=4); say("card"); shot("card"); tap("Glow",wait=2); shot("card-glow"); tap("Paper",wait=2); tap("Square",wait=2); shot("card-square"); tap("Save",wait=3)
 print("## saved",sh("shell","ls -l /sdcard/Pictures/BeePlayer").decode()); tap("More",wait=3); say("chooser"); back(); back(); back(); back()
 say("where")

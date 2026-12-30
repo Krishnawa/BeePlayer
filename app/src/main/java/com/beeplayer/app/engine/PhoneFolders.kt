@@ -4,7 +4,7 @@ private val chatAndCalls = Regex("whatsapp|telegram|voice[ _]?(note|message|memo
 private val otherSounds = setOf("recordings", "recorder", "recording", "ringtones", "notifications", "alarms", "audiobooks", "podcasts",
     "signal", "messenger", "instagram", "truecaller", "bluetooth", "cache", ".thumbnails")
 /** The names WhatsApp gives to voice notes (PTT) and forwarded audio (AUD), wherever they were copied to. */
-private val chatFile = Regex("(PTT|AUD|MSG)-\\d{8}-WA\\d+.*", RegexOption.IGNORE_CASE)
+private val chatFile = Regex("((PTT|AUD|MSG)-\\d{8}-WA\\d+|WhatsApp (Audio|Ptt|Voice)).*", RegexOption.IGNORE_CASE)
 
 /** Folders of the phone that hold voice notes, recordings and alerts rather than music. [folder] looks like "Music/Albums/". */
 fun usuallyMusic(folder: String): Boolean {

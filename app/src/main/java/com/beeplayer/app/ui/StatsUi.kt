@@ -25,7 +25,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private fun span(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min" }
+private fun span(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60} h ${m % 60} min" else if (m == 0L && ms > 0) "under 1 min" else "$m min" }
 
 @Composable
 fun StatsScreen() {
@@ -49,7 +49,7 @@ fun StatsScreen() {
                 GlassCard(Modifier.padding(horizontal = 16.dp)) {
                     Quiet("Time listened")
                     Text(span(s.totalMs), style = MaterialTheme.typography.headlineLarge)
-                    Quiet("${s.songs} songs  ·  ${(s.losslessShare * 100).toInt()}% in lossless quality")
+                    Quiet("${songCount(s.songs)}  ·  ${(s.losslessShare * 100).toInt()}% in lossless quality")
                     val bars = if (days <= 30) s.days.map { it.first.format(DateTimeFormatter.ofPattern(if (days == 7) "EEE" else "d MMM")) to it.second }
                         else s.days.groupBy { it.first.withDayOfMonth(1) }.toSortedMap().map { (m, v) -> m.format(DateTimeFormatter.ofPattern("MMM")) to v.sumOf { it.second } }
                     Bars(bars, Modifier.fillMaxWidth().height(150.dp).padding(top = 14.dp), if (days == 30) 7 else if (days == 365) 3 else 1)

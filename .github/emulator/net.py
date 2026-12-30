@@ -1,5 +1,0 @@
-tap("Library"); tap("Tum Hi Ho",wait=4)
-tap("Network"); tap("Add a network folder"); typ("Server address","10.0.2.2"); time.sleep(3); typ("User name","bee"); typ("Password","wrong"); back(); tap("Connect",wait=7); say("wrong password"); shot("net-wrong")
-sh("shell","input","swipe","500","900","500","1200"); typ("Password",""); [sh("shell","input","keyevent","67") for _ in range(6)]; sh("shell","input","text","honey1"); back(); tap("Connect",wait=6); say("shares"); tap("Music",wait=3); say("share"); shot("net-folder"); tap("Use this folder",wait=8); say("network"); shot("network")
-tap("From The Server",wait=5); say("net playing"); shot("net-playing")
-tap("Next",wait=9); tap("Next",wait=9); tap("Next",wait=3); say("after skips"); tap("Stats",wait=2); say("stats"); shot("stats"); tap("Settings"); shot("settings"); tap("Home",wait=2); say("home end"); shot("home-end")

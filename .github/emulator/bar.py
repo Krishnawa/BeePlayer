@@ -1,7 +1,0 @@
-tap("Library"); tap("Tum Hi Ho",wait=3)
-sh("shell","appops","set",P,"SYSTEM_ALERT_WINDOW","allow"); tap("Settings"); sh("shell","input","swipe","500","1900","500","500","300"); time.sleep(1); tap("Floating bar"); tap("Home")
-sh("shell","am","start","-a","android.intent.action.VIEW","-d","geo:10.5,76.2"); time.sleep(8); tap("SKIP",wait=4)
-def state(n): print("##",n,re.findall(r"state=\w+\(?\d?\)?, position=\d+|description=[^\n]*",sh("shell","dumpsys media_session | grep -A14 'bee com.beeplayer'").decode()), re.findall(r"streamVolume:\d+",sh("shell","dumpsys audio | grep -A8 'STREAM_MUSIC:'").decode()),flush=True)
-def t(x,y): sh("shell","input","tap",str(int(x*1080/460)),str(int(y*1080/460))); time.sleep(3)
-state("start"); shot("floating2"); t(170,365); state("tapped pause"); t(170,365); state("tapped play"); t(290,365); state("tapped next"); t(388,365); state("tapped louder"); t(70,365); state("tapped quieter")
-sh("shell","input","swipe","250","675","250","1500","500"); time.sleep(1); shot("floating-moved"); sh("shell","input","tap","927","1500"); time.sleep(2); shot("floating-closed"); state("closed")

@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.beeplayer.app.Player
 import com.beeplayer.app.Sound
 import com.beeplayer.app.engine.*
 import kotlin.math.abs
@@ -91,13 +92,6 @@ fun SoundScreen(close: () -> Unit) {
                 }
             }
         }
-    }
-    if (saving) {
-        var name by remember { mutableStateOf("") }
-        AlertDialog({ saving = false }, title = { Text("Save preset") },
-            text = { OutlinedTextField(name, { name = it.take(30) }, label = { Text("Name") }, singleLine = true) },
-            confirmButton = { TextButton({ Sound.savePreset(name); saving = false }, enabled = name.isNotBlank() && factoryPresets.none { it.first.equals(name.trim(), true) }) { Text("Save") } },
-            dismissButton = { TextButton({ saving = false }) { Text("Cancel") } })
     }
 }
 

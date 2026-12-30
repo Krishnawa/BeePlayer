@@ -196,13 +196,32 @@ data class Update(val version: String, val notes: String, val apk: String, val s
 
 /** Looks for a newer release on GitHub each time the app opens. */
 object Updater {
-    suspend fun check(): Update? = withContext(Dispatchers.IO) {
-        val r = get("https://api.github.com/repos/${BuildConfig.REPO}/releases/latest") ?: return@withContext null
+    /**
+     * GitHub's data service allows few requests per internet address, and mobile networks share one address
+     * between many people. When it refuses, the ordinary web page still says which release is the newest.
+     */
+    suspend fun check(): Update? = withContext(Dispatchers.IO) { runCatching { ask() }.getOrElse { askWebPage() } }
+
+    private fun askWebPage(): Update? {
+        val c = URL("https://github.com/${BuildConfig.REPO}/releases/latest").openConnection() as HttpURLConnection
+        c.connectTimeout = 10_000; c.readTimeout = 20_000
+        try {
+            c.inputStream.close()       // follows the redirect to .../releases/tag/v1.2.3
+            val page = c.url.toString()
+            if ("/releases/tag/v" !in page) return null
+            val version = page.substringAfterLast("/v")
+            if (!version.all { it.isDigit() || it == '.' } || !isNewer(version, BuildConfig.VERSION_NAME)) return null
+            return Update(version, "", page.replace("/releases/tag/", "/releases/download/") + "/BeePlayer-$version.apk", 0)
+        } finally { c.disconnect() }
+    }
+
+    private fun ask(): Update? {
+        val r = get("https://api.github.com/repos/${BuildConfig.REPO}/releases/latest") ?: return null
         val j = JSONObject(r.decodeToString())
         val version = j.getString("tag_name").removePrefix("v")
-        if (!isNewer(version, BuildConfig.VERSION_NAME)) return@withContext null
+        if (!isNewer(version, BuildConfig.VERSION_NAME)) return null
         val assets = j.getJSONArray("assets")
-        (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.getString("name").endsWith(".apk") }
+        return (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.getString("name").endsWith(".apk") }
             ?.let { Update(version, com.beeplayer.app.engine.plainNotes(j.optString("body")), it.getString("browser_download_url"), it.getLong("size")) }
     }
 
@@ -212,6 +231,7 @@ object Updater {
         val http = URL(u.apk).openConnection() as HttpURLConnection
         http.connectTimeout = 10_000; http.readTimeout = 20_000
         try {
+            val size = if (u.size > 0) u.size else http.contentLengthLong
             http.inputStream.use { input ->
                 file.outputStream().use { out ->
                     val b = ByteArray(1 shl 16); var done = 0L
@@ -219,9 +239,9 @@ object Updater {
                         ensureActive()
                         val n = input.read(b); if (n < 0) break
                         out.write(b, 0, n); done += n
-                        if (u.size > 0) progress(done / u.size.toFloat())
+                        if (size > 0) progress(done / size.toFloat())
                     }
-                    if (u.size > 0 && done != u.size) throw java.io.IOException("The download was cut off")
+                    if (size > 0 && done != size) throw java.io.IOException("The download was cut off")
                 }
             }
         } finally { http.disconnect() }

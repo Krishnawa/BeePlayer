@@ -14,6 +14,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -146,7 +147,7 @@ fun ShareCard(song: Song, lines: List<CardLine>, close: () -> Unit) {
                     GlassButton(icon, name, 58.dp) { card?.let { b -> scope.launch { act(b) } } }
                     Quiet(name, Modifier.padding(top = 5.dp))
                 }
-                To("WhatsApp", Icons.Rounded.Chat) { send(context, it, "com.whatsapp") }
+                To("WhatsApp", Icons.AutoMirrored.Rounded.Chat) { send(context, it, "com.whatsapp") }
                 To("Instagram", Icons.Rounded.PhotoCamera) { send(context, it, "com.instagram.android") }
                 To("Save", Icons.Rounded.Download) { Toast.makeText(context, if (save(context, it)) "Saved in Pictures, BeePlayer" else "Could not save the picture", Toast.LENGTH_LONG).show() }
                 To("More", Icons.Rounded.Share) { send(context, it, null) }

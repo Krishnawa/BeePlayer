@@ -25,3 +25,5 @@ path = /tmp/share
 read only = yes
 C
 sudo useradd -M bee || true; printf 'honey1\nhoney1\n' | sudo smbpasswd -s -a bee; sudo chmod -R a+rX /tmp/share; sudo systemctl restart smbd
+cd /tmp; apt-get download -q wesnoth-1.16-music >/dev/null; dpkg-deb -x wesnoth-1.16-music*.deb /tmp/w; mkdir -p /tmp/phone/w
+for n in sad love_theme transience silvan_sanctuary frantic-old northerners northern_mountains battle-epic main_menu suspense wanderer knolls loyalists; do cp $(find /tmp/w -name $n.ogg) /tmp/phone/w/; done; ls /tmp/phone/w | wc -l

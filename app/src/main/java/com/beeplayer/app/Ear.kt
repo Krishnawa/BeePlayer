@@ -41,6 +41,7 @@ class Ear private constructor(context: Context) {
             if (n < 4) return null
             val tags = (STYLES + INSTRUMENTS).filter { sum[it] / n > .035 }.sortedByDescending { sum[it] }.take(3)
                 .map { names[it].removeSuffix(" music").substringBefore(',').substringBefore(" (").replaceFirstChar { c -> c.uppercase() } }
+            android.util.Log.i("bee", "heard $n pieces, moods ${(0 until 6).joinToString(" ") { "%.4f".format(sum[271 + it] / n) }}, $tags")
             return Heard(FloatArray(6) { (sum[271 + it] / n).toFloat() }, ByteArray(1024) { (style[it] / n).toInt().coerceIn(0, 255).toByte() }, tags)
         }
     }

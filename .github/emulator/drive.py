@@ -32,6 +32,7 @@ def typ(field,text): tap(field,False,.6); sh("shell","input","text",text); time.
 sh("shell","settings","put","global","hide_error_dialogs","1"); sh("shell","mkdir","-p","/sdcard/Music"); time.sleep(15); tap("Wait",tries=1) if find("Wait") else None
 for f in ["honey.flac","second.flac","tumhiho.flac","calm.mp3","dolby.eac3"]: sh("push","/tmp/phone/"+f,"/sdcard/Music/"+f)
 sh("push","/tmp/phone/anim.gif","/sdcard/Download/anim.gif")
+if sys.argv[1]=="moods": print(sp.run("for f in /tmp/phone/w/*; do adb push $f /sdcard/Music/; done",shell=True,capture_output=True).returncode)
 sh("shell","content","call","--uri","content://media/","--method","scan_volume","--arg","external_primary"); time.sleep(5)
 print(sp.run(["adb","install","-g","app/build/outputs/apk/release/app-release.apk"],capture_output=True))
 sh("logcat","-c"); sh("shell","am","start","-W","-n",P+"/.MainActivity"); time.sleep(9)

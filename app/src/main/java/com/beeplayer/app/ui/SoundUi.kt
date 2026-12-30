@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -103,8 +104,12 @@ private fun PresetCard() {
     var removing by remember { mutableStateOf(false) }
     val mine = !Sound.builtIn(name) && Sound.presets.any { it.first == name }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            Sound.presets.forEach { (n, p) -> Pill(if (Sound.changedBuiltIn(n)) "$n *" else n, name == n) { Sound.load(n, p) } }
+        val row = androidx.compose.foundation.lazy.rememberLazyListState()
+        val all = Sound.presets
+        // Keeps the chosen preset in view.
+        LaunchedEffect(name) { all.indexOfFirst { it.first == name }.takeIf { i -> i >= 0 && row.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 && it.offset + it.size <= row.layoutInfo.viewportEndOffset } }?.let { row.animateScrollToItem(it) } }
+        androidx.compose.foundation.lazy.LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(all.size, { all[it].first }) { i -> val (n, p) = all[i]; Pill(if (Sound.changedBuiltIn(n)) "$n *" else n, name == n) { Sound.load(n, p) } }
         }
         GlassCard(padding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -115,7 +120,7 @@ private fun PresetCard() {
                 if (Sound.edited) Pill("Save", true, Icons.Rounded.Check) { Sound.savePreset(name) }
             }
             Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                if (Sound.edited) Pill("Undo", icon = Icons.Rounded.Undo) { Sound.presets.firstOrNull { it.first == name }?.let { Sound.load(it.first, it.second) } }
+                if (Sound.edited) Pill("Undo", icon = Icons.AutoMirrored.Rounded.Undo) { Sound.presets.firstOrNull { it.first == name }?.let { Sound.load(it.first, it.second) } }
                 Pill("Duplicate", icon = Icons.Rounded.ContentCopy) { Sound.savePreset(Sound.freeName(name)) }
                 Pill("Save as new", icon = Icons.Rounded.Add) { ask = "new" }
                 if (mine) Pill("Rename", icon = Icons.Rounded.Edit) { ask = "rename" }
@@ -164,8 +169,8 @@ private fun TubeCard(s: SoundSettings) = GlassCard {
 }
 
 private fun natureIcon(n: Nature) = when (n) {
-    Nature.Rain -> Icons.Rounded.WaterDrop; Nature.Thunder -> Icons.Rounded.Thunderstorm; Nature.Wind -> Icons.Rounded.Air; Nature.Stream -> Icons.Rounded.Water
-    Nature.Sea -> Icons.Rounded.Waves; Nature.Fire -> Icons.Rounded.LocalFireDepartment; Nature.Night -> Icons.Rounded.NightsStay; Nature.Birds -> Icons.Rounded.Forest
+    Nature.Rain -> Icons.Rounded.WaterDrop; Nature.Thunder -> Icons.Rounded.Thunderstorm; Nature.Wind -> Icons.Rounded.Air; Nature.Stream -> Icons.Rounded.Waves
+    Nature.Sea -> Icons.Rounded.Sailing; Nature.Fire -> Icons.Rounded.LocalFireDepartment; Nature.Night -> Icons.Rounded.NightsStay; Nature.Birds -> Icons.Rounded.FlutterDash
     Nature.White -> Icons.Rounded.Grain; Nature.Pink -> Icons.Rounded.BlurOn; Nature.Brown -> Icons.Rounded.Lens
 }
 

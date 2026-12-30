@@ -198,7 +198,7 @@ object Network {
             SmbFile(url, context(f)).use { dir ->
                 for (c in dir.listFiles()) {
                     val name = c.name.trimEnd('/')
-                    if (name.startsWith(".") || name == "@eaDir" || name.startsWith("#")) continue
+                    if (name.startsWith(".") || name == "@eaDir" || name.startsWith("#") || isChatName(name)) continue
                     if (c.isDirectory) { if (depth < 12) runCatching { walk(c.path, depth + 1) } }
                     else if (name.substringAfterLast('.', "").lowercase() in AUDIO) files += Triple(c.path, c.length(), c.lastModified() / 1000)
                 }

@@ -5,7 +5,7 @@ plugins {
 }
 
 // To release an update, raise this number and merge to main.
-val version = "1.0.1"
+val version = "1.0.2"
 
 // The release key. GitHub Actions writes it from the repository secret BEE_SIGNING.
 val releaseKey = rootProject.file("release.p12")

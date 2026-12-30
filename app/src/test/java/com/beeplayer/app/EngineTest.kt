@@ -124,10 +124,20 @@ class EngineTest {
         for (f in listOf("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Audio/", "WhatsApp/Media/WhatsApp Voice Notes/202652/", "Telegram/Telegram Audio/",
             "Recordings/", "Recordings/Call/", "Music/Voice Recorder/", "Ringtones/", "MIUI/sound_recorder/call_rec/", "CallRecordings/")) assertFalse(f, usuallyMusic(f))
         assertTrue(looksLikeClip("AUD-20261201-WA0004.mp3", 200_000, true))
+        assertTrue(looksLikeClip("WhatsApp Audio 2026-12-01 at 10.20.30 AM.mpeg", 200_000, true))
         assertTrue(looksLikeClip("clip.mp3", 9_000, false))
+        for (n in listOf("Recording 12.mp3", "recording_20261201.m4a", "REC_0001.mp3", "New Recording 3.m4a", "Voice 003.mp3")) assertTrue(n, looksLikeClip(n, 90_000, false))
+        for (n in listOf("Record Dance Mix.mp3", "Recovery.mp3", "Voice of Kerala.mp3", "90aya7.mp3", "Call Me Maybe.mp3")) assertFalse(n, looksLikeClip(n, 90_000, false))
+        assertFalse(looksLikeClip("Recording 12.mp3", 90_000, true))
+        assertTrue(isChatApp("com.whatsapp.w4b")); assertFalse(isChatApp("com.android.chrome"))
+        assertTrue(isChatName("WhatsApp Audio")); assertFalse(isChatName("Podcasts")); assertFalse(isChatName("Aashiqui 2"))
+        for (f in listOf("Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Audio/", "WhatsApp Business/Media/WhatsApp Business Documents/")) assertFalse(f, usuallyMusic(f))
         assertFalse(looksLikeClip("Intro.flac", 20_000, true))
         assertFalse(looksLikeClip("Song.mp3", 200_000, false))
     }
+
+    @Test fun releaseNotesArePlain() = assertEquals("•  Fix lyrics", plainNotes("## What's Changed\n* Fix lyrics by @Bee in https://github.com/a/b/pull/2\n\n" +
+        "## New Contributors\n* @Bee made their first contribution in https://x.y/1\n\n**Full Changelog**: https://x.y/2"))
 
     @Test fun clippingIsCounted() {
         val a = Analyzer(48000)
@@ -265,6 +275,7 @@ class EngineTest {
         assertEquals(Script.Malayalam, scriptOf("എന്റെ പാട്ട്"))
         assertEquals(Script.Devanagari, scriptOf("तुम ही हो (yeah)"))
         assertNull(scriptOf("Tum hi ho"))
-        assertEquals("tum hee ho", easyLatin("tuma hī hō", Script.Devanagari))
+        assertEquals("tum hi ho", easyLatin("tuma hī hō", Script.Devanagari))
+        assertEquals("mera dil, neela aasmaan", easyLatin("mērā dila, nīlā āsmāna", Script.Devanagari))
     }
 }

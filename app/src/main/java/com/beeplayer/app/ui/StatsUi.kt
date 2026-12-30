@@ -160,6 +160,7 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> U
                         android.net.Uri.parse("package:" + context.packageName)))
                 }
             }
+            SwitchRow("Hide files without an artist", "Clears out clips and downloads with random names. Songs without an artist tag go too.", Prefs.needArtist) { Prefs.needArtist = it; Player.scan() }
             Row(Modifier.fillMaxWidth().clickable { folders = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Phone folders"); Quiet("${Player.phoneFolders.count { it.on }} of ${Player.phoneFolders.size} used. Chats and recordings stay out.") }
                 Icon(Icons.Rounded.ChevronRight, null)
@@ -181,7 +182,8 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> U
                     "${f.path.trimEnd('/')}  ·  ${if (f.count == 1) "1 file" else "${f.count} files"}", f.on) { Player.chooseFolder(f, it) }
             } }
         },
-        confirmButton = { TextButton({ folders = false }) { Text("Done") } })
+        confirmButton = { TextButton({ folders = false }) { Text("Done") } },
+        dismissButton = if (Prefs.hidden.isEmpty()) null else ({ TextButton({ Prefs.hidden = emptySet() }) { Text("Show ${if (Prefs.hidden.size == 1) "1 hidden song" else "${Prefs.hidden.size} hidden songs"}") } }))
     if (clearing) AlertDialog({ clearing = false }, title = { Text("Clear listening history?") }, text = { Text("Your stats start again from zero. This can't be undone.") },
         confirmButton = { TextButton({ Store.of(context).clearPlays(); clearing = false }) { Text("Clear") } }, dismissButton = { TextButton({ clearing = false }) { Text("Cancel") } })
 }

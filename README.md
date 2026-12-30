@@ -7,10 +7,10 @@ A hi-res music player for Android 12 and newer, with its own sound engine, BeeCo
 - **Live quality** shows bitrate, sample rate, the bits really in use, frequencies, levels, clipping and the path to your ears.
 - **Formats:** FLAC, WAV and DSD (.dsf, uncompressed .dff) with BeeCore's own decoders. MP3, AAC, Opus, Vorbis, ALAC, AC-3 and E-AC-3 use the phone's decoders, and not every phone has the last three.
 - **Network folders** play from a Windows, NAS or Linux share (SMB 2 or 3).
-- **Lyrics** come from your .lrc file, the song, or LRCLIB. Other Indian languages get English letters and an English meaning beside them.
+- **Lyrics** come from your .lrc file, the song, or LRCLIB. Malayalam stays in Malayalam. Other Indian languages show large English letters first, then the original words, then the English meaning.
 - **Moods, stats and Bee Flow** learn from your library and your listening, on the phone.
 
-- **Phone folders:** WhatsApp and Telegram audio, voice notes, recordings and ringtones stay out of the library. Choose folders yourself in Settings.
+- **Phone folders:** WhatsApp and Telegram audio, voice notes, recordings and ringtones stay out of the library. Choose folders yourself in Settings, or hold a song to hide it or its folder.
 - **Android Auto** shows moods, recent songs, albums and artists, and takes voice requests.
 - **Floating bar** keeps big, glove-friendly play, next and volume buttons on top of other apps, such as Google Maps. Turn it on in Settings. If Android 15 blocks the permission, open the phone's app info for BeePlayer, tap the three dots and choose **Allow restricted settings**.
 

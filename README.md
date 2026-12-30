@@ -1,23 +1,48 @@
-# Lumen Player 0.2
+# BeePlayer
 
-## Build without Android Studio (GitHub)
-1. Create a GitHub repository and upload the CONTENTS of this folder (including the hidden .github folder).
-2. Open the Actions tab, run "Build APK", then download the LumenPlayer-apk artifact.
+A hi-res music player for Android 12 and newer, with its own sound engine, BeeCore.
 
-## Build with Android Studio
-Open this folder, let it sync (use Gradle 8.9, JDK 17), then Run on your phone.
+## What it does
+- **BeePure** plays songs untouched. With a USB DAC on Android 14 or newer it asks Android for bit-perfect output, if the phone's maker supports it. **BeeRich** adds a 10-band parametric equalizer, bass, treble, warmth, stereo width, crossfeed, live lo-fi with beats, and a limiter, all in 64-bit at the song's own sample rate.
+- **Live quality** shows bitrate, sample rate, the bits really in use, frequencies, levels, clipping and the path to your ears.
+- **Formats:** FLAC, WAV and DSD (.dsf, uncompressed .dff) with BeeCore's own decoders. MP3, AAC, Opus, Vorbis, ALAC, AC-3 and E-AC-3 use the phone's decoders, and not every phone has the last three.
+- **Network folders** play from a Windows, NAS or Linux share (SMB 2 or 3).
+- **Lyrics** come from your .lrc file, the song, or LRCLIB. Other Indian languages get English letters and an English meaning beside them.
+- **Moods, stats and Bee Flow** learn from your library and your listening, on the phone.
 
-## First test (protect your ears)
-1. Take headphones off and set the DAC/phone volume low.
-2. Plug in the DAC, open the app, play a FLAC file.
-3. Open the player screen and read the status line.
-   "Bit-perfect requested" means Android accepted the request. Check the DAC's
-   sample-rate indicator, if it has one, against the file.
-   "Not bit-perfect: ..." gives the reason; audio goes through normal Android output.
-4. Volume buttons may not behave as usual in bit-perfect mode.
+- **Android Auto** shows moods, recent songs, albums and artists, and takes voice requests.
+- **Floating bar** keeps big, glove-friendly play, next and volume buttons on top of other apps, such as Google Maps. Turn it on in Settings. If Android 15 blocks the permission, open the phone's app info for BeePlayer, tap the three dots and choose **Allow restricted settings**.
 
-## Not in this version
-DSD, online lyrics search, playlists, folder browsing, gapless playback, saved EQ settings.
+## Install
+Download the newest APK from [Releases](../../releases). The app checks there each time it opens and offers updates.
 
-## Lyrics
-Open Now Playing > Lyrics > Choose .lrc file.
+BeePlayer installs next to Lumen Player. You can remove the old app.
+
+### Android Auto
+Android Auto hides apps that do not come from the Play Store. To show BeePlayer: open Android Auto settings on the phone, tap **Version** ten times, open the three-dot menu, choose **Developer settings** and turn on **Unknown sources**. Then connect to the car again.
+
+## Release an update
+1. Raise `version` in `app/build.gradle.kts`.
+2. Merge to `main`. GitHub Actions builds, signs and publishes the release.
+
+This needs the repository secret `BEE_SIGNING`: the release key (`release.p12`) in base64. Keep a copy of that key. Phones refuse an update signed with any other key.
+
+## First time with a USB DAC
+1. Take your headphones off and set the volume low.
+2. Plug in the DAC. Android asks whether to open BeePlayer, and BeePlayer asks how to play.
+3. Open **Live quality**. "Bit-perfect" means Android accepted the direct path. If your DAC shows its sample rate, compare it with the song.
+4. In bit-perfect mode the volume buttons may work differently.
+
+## What goes online
+- LRCLIB receives a song's title, artist, album and length, to find lyrics.
+- MusicBrainz and the Cover Art Archive receive the album and artist, to find a missing cover.
+- GitHub is asked for the newest release.
+- Google's ML Kit downloads a dictionary for each language it translates, and may send Google usage data. Lyrics are translated on the phone.
+
+The first two can be turned off in Settings. Listening history and server passwords stay on the phone.
+
+## Not included
+Its own USB driver for phones without Android's bit-perfect path, DST-compressed DFF, and native DSD output.
+
+## Build
+JDK 17 and Gradle 8.9: `gradle :app:assembleRelease`. Without a release key, the build uses the debug key.

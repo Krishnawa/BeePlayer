@@ -123,8 +123,8 @@ fun Home(openStats: () -> Unit) {
             item {
                 Section("Play a mood")
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(listOf(suggested) + (Mood.entries - suggested)) { m ->
-                        val count = remember(songs, Moods.measured) { songs.count { Moods.map.mood(it.key) == m } }
+                    items(listOf(suggested) + (Mood.entries - suggested), key = { it.name }) { m ->
+                        val count = remember(songs, Moods.map, m) { songs.count { Moods.map.mood(it.key) == m } }
                         MoodCard(m, count, m == suggested) { playMood(m) }
                     }
                 }

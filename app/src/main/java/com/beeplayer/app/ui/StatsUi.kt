@@ -160,6 +160,7 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> U
                         android.net.Uri.parse("package:" + context.packageName)))
                 }
             }
+            SwitchRow("Hide files without an artist", "Clears out clips and downloads with random names. Songs without an artist tag go too.", Prefs.needArtist) { Prefs.needArtist = it; Player.scan() }
             Row(Modifier.fillMaxWidth().clickable { folders = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text("Phone folders"); Quiet("${Player.phoneFolders.count { it.on }} of ${Player.phoneFolders.size} used. Chats and recordings stay out.") }
                 Icon(Icons.Rounded.ChevronRight, null)

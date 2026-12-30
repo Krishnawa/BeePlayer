@@ -30,6 +30,7 @@ object Prefs {
     var onlineCovers by flag("onlineCovers", true)
     var movingCovers by flag("movingCovers", true)
     var flow by flag("flow", true)
+    var needArtist by flag("needArtist", false)
     var floatingBar by flag("floatingBar", false)
 
     fun init(context: Context) { if (!::ui.isInitialized) ui = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE) }

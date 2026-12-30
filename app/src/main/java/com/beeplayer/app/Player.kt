@@ -165,7 +165,7 @@ object Player {
                 val shown = on.getOrPut(folder) { choice ?: usuallyMusic(folder) }
                 if (!shown) continue
                 // Someone who turned on a chat or recordings folder gets everything in it. Music folders are always cleaned.
-                if (usuallyMusic(folder) && (c.getInt(10) != 0 || isChatApp(c.getString(11).orEmpty()) || looksLikeClip(text(8, ""), c.getLong(3), text(2, "").isNotEmpty()))) continue
+                if (usuallyMusic(folder) && (Prefs.needArtist && text(2, "").isEmpty() || c.getInt(10) != 0 || isChatApp(c.getString(11).orEmpty()) || looksLikeClip(text(8, ""), c.getLong(3), text(2, "").isNotEmpty()))) continue
                 val id = c.getLong(0)
                 out += Song("m:$id", text(1, "Unknown"), text(2, "Unknown artist"), text(4, "Unknown album"), c.getInt(5) % 1000,
                     c.getLong(3), ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString(),

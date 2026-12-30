@@ -43,7 +43,7 @@ fun StatsScreen() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomRoom, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item { ScreenTitle("Your listening") }
         item { Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) { listOf(7 to "Week", 30 to "Month", 365 to "Year").forEach { (d, n) -> Pill(n, days == d) { days = d } } } }
-        if (list.isEmpty()) item { GlassCard(Modifier.padding(horizontal = 16.dp)) { Text("Nothing here yet"); Quiet("Play some music and your listening time, top songs and moods appear here. It all stays on this phone.") } }
+        if (list.isEmpty()) item { GlassCard(Modifier.padding(horizontal = 16.dp)) { Text("Nothing here yet"); Quiet("After your first song, your listening time, top songs and moods appear here. It all stays on this phone.") } }
         else {
             item {
                 GlassCard(Modifier.padding(horizontal = 16.dp)) {

@@ -63,6 +63,7 @@ class Analyzer(private val rate: Int) {
     // Bitrate and bit use over the last half second or so.
     private val recent = ArrayDeque<IntArray>()   // frames, bytes, mask
     private var recentFrames = 0
+    private var seen = 0L
     private var kbps = 0
     private var used = 0
     private var topHz = 0f
@@ -86,15 +87,18 @@ class Analyzer(private val rate: Int) {
 
     /** Tells the analyzer about the file data behind the next samples. */
     fun source(frames: Int, bytes: Int, mask: Int, bits: Int, sourceRate: Int) {
+        // Phone decoders swallow a few packets before the first sound comes out. Skip those, or the bitrate reads far too high.
+        seen += frames
+        if (seen < sourceRate / 8) return
         recent.addLast(intArrayOf(frames, bytes, mask)); recentFrames += frames
         while (recent.size > 1 && recentFrames - recent.first()[0] > sourceRate / 2) recentFrames -= recent.removeFirst()[0]
         var total = 0L; var or = 0
         recent.forEach { total += it[1]; or = or or it[2] }
-        kbps = (total * 8 * sourceRate / recentFrames / 1000).toInt()
+        kbps = if (recentFrames < sourceRate / 5) 0 else (total * 8 * sourceRate / recentFrames / 1000).toInt()
         used = if (bits == 0 || or == 0) 0 else 32 - Integer.numberOfTrailingZeros(or)
     }
 
-    fun newTrack() { recent.clear(); recentFrames = 0; topHz = 0f; clips = 0; top = 0.0; energy = 0.0; heard = 0 }
+    fun newTrack() { recent.clear(); recentFrames = 0; seen = 0; kbps = 0; topHz = 0f; clips = 0; top = 0.0; energy = 0.0; heard = 0 }
 
     @Synchronized fun clear() { ring.clear(); history.clear(); frames = 0; count = 0 }
 
@@ -124,13 +128,14 @@ class Analyzer(private val rate: Int) {
                 best = max(best, re[k] * re[k] + im[k] * im[k])
             bands[b] = db(sqrt(best) * scale)
         }
-        for (b in BANDS - 1 downTo 0) if (bands[b] > -95) { topHz = max(topHz, edge(b + 1, rate).toFloat()); break }
+        val quiet = (10.0.pow(-95 / 20.0) / scale).pow(2)
+        for (k in n / 2 - 1 downTo 1) if (re[k] * re[k] + im[k] * im[k] > quiet) { topHz = max(topHz, (k * perBin).toFloat()); break }
         val frame = LiveFrame(frames, bands, db(pl), db(pr), db(sqrt(sl / hop)), db(sqrt(sr / hop)), kbps, used, topHz, reduction,
             Recording(clips, db(top), db(sqrt(energy / max(1L, heard * 2)))))
         synchronized(this) {
             ring.addLast(frame)
             while (ring.size > 60) ring.removeFirst()
-            if (history.isEmpty() || frames - history.last()[0] >= rate / 4) history.addLast(longArrayOf(frames, kbps.toLong()))
+            if (kbps > 0 && (history.isEmpty() || frames - history.last()[0] >= rate / 4)) history.addLast(longArrayOf(frames, kbps.toLong()))
             while (history.size > 260) history.removeFirst()
         }
     }

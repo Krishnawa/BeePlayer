@@ -218,7 +218,7 @@ object Player {
         // Like other players, "previous" first goes back to the start of the song.
         if (step < 0 && positionMs > 4000) { seek(0); return }
         val i = queue.indexOf(song) + step
-        val next = queue.getOrNull(i) ?: (if (repeat == Repeat.All && queue.isNotEmpty()) queue[Math.floorMod(i, queue.size)] else null) ?: return
+        val next = queue.getOrNull(i) ?: (if (repeat == Repeat.All && queue.isNotEmpty()) queue[Math.floorMod(i, queue.size)] else if (step > 0) queue.firstOrNull() else null) ?: return
         start(next, 0, !playing)
     }
 

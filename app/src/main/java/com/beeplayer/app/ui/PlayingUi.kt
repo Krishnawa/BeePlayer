@@ -170,7 +170,7 @@ private fun QualityStrip(modifier: Modifier, open: () -> Unit) {
                 drawRoundRect(accent, Offset(i * w + 1.dp.toPx(), size.height * (1 - v)), Size(w - 2.dp.toPx(), size.height * v), CornerRadius(2.dp.toPx()))
             }
         }
-        Text(live?.let { "${it.kbps}" } ?: "–", style = MaterialTheme.typography.titleMedium)
+        Text(live?.kbps?.takeIf { it > 0 }?.toString() ?: "–", style = MaterialTheme.typography.titleMedium)
         Quiet("kbps")
     }
 }
@@ -199,7 +199,7 @@ fun QualityScreen(close: () -> Unit) {
                     }, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Tile("Bitrate now", live?.let { "${it.kbps} kbps" } ?: "–", "${f.codec}, ${if (f.lossless) "lossless" else "compressed"}", Modifier.weight(1f))
+                    Tile("Bitrate now", live?.kbps?.takeIf { it > 0 }?.let { "$it kbps" } ?: "–", "${f.codec}, ${if (f.lossless) "lossless" else "compressed"}", Modifier.weight(1f))
                     Tile("Channels", when (f.channels) { 1 -> "Mono"; 2 -> "Stereo"; else -> "${f.channels}" },
                         if (f.channels > 2) "Mixed down to stereo" else "", Modifier.weight(1f))
                 }

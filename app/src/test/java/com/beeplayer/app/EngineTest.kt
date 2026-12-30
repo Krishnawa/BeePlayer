@@ -106,7 +106,9 @@ class EngineTest {
     @Test fun analyzerFindsToneAndRealBitDepth() {
         val a = Analyzer(96000)
         val x = DoubleArray(9600 * 2) { sin(2 * PI * 30000 * (it / 2) / 96000) }
-        a.source(9600, 57600, 0x12340000, 24, 96000)
+        // The first block carries a decoder's head start, which must not count towards the bitrate.
+        a.source(9600, 400_000, 0x12340000, 24, 96000)
+        repeat(3) { a.source(9600, 57600, 0x12340000, 24, 96000) }
         repeat(5) { a.process(x, 9600, 0.0) }
         val f = a.at(Long.MAX_VALUE)!!
         val loudest = f.bands.indices.maxBy { f.bands[it] }

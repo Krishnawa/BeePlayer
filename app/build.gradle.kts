@@ -5,7 +5,7 @@ plugins {
 }
 
 // To release an update, raise this number and merge to main.
-val version = "1.0.2"
+val version = "1.1.0"
 
 // The release key. GitHub Actions writes it from the repository secret BEE_SIGNING.
 val releaseKey = rootProject.file("release.p12")
@@ -38,6 +38,7 @@ android {
             signingConfig = signingConfigs.getByName(if (releaseKey.exists()) "release" else "debug")
         }
     }
+    androidResources { noCompress += "tflite" }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -54,5 +55,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
     implementation("com.google.mlkit:translate:17.0.3")
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
     testImplementation("junit:junit:4.13.2")
 }

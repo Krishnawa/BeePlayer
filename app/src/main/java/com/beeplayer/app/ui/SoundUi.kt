@@ -32,7 +32,6 @@ private fun hz(f: Float) = if (f >= 1000) "${"%.1f".format(f / 1000).removeSuffi
 @Composable
 fun SoundScreen(close: () -> Unit) {
     val s = Sound.settings
-    var saving by remember { mutableStateOf(false) }
     var band by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -48,16 +47,8 @@ fun SoundScreen(close: () -> Unit) {
                 }
             }
             Column(Modifier.alpha(if (Sound.pure) .45f else 1f), Arrangement.spacedBy(14.dp)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                    factoryPresets.forEach { (n, p) -> Pill(n, Sound.presetName == n && !Sound.edited) { Sound.load(n, p) } }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Pill("Save as preset", icon = Icons.Rounded.Add) { saving = true }
-                    Sound.custom.forEach { (n, p) ->
-                        Pill(n, Sound.presetName == n && !Sound.edited) { Sound.load(n, p) }
-                        if (Sound.presetName == n) IconButton({ Sound.deletePreset(n) }) { Icon(Icons.Rounded.Delete, "Delete $n") }
-                    }
-                }
+                PresetCard()
+                MagicCard(s)
                 GlassCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Equalizer", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -78,8 +69,9 @@ fun SoundScreen(close: () -> Unit) {
                     Control("Bass reaches up to", s.bassFreq, 40f..250f, "%.0f Hz") { Sound.change(Sound.settings.copy(bassFreq = it)) }
                     Control("Treble", s.treble, -12f..12f, "%+.1f dB") { Sound.change(Sound.settings.copy(treble = it)) }
                     Control("Treble starts at", s.trebleFreq, 3000f..14000f, "%.0f Hz") { Sound.change(Sound.settings.copy(trebleFreq = it)) }
-                    Control("Warmth", s.warmth * 100, 0f..100f, "%.0f%%", "Gentle harmonics, like a tube amplifier") { Sound.change(Sound.settings.copy(warmth = it / 100)) }
+                    Control("Warmth", s.warmth * 100, 0f..100f, "%.0f%%", "Gentle harmonics, a light touch of tube sound") { Sound.change(Sound.settings.copy(warmth = it / 100)) }
                 }
+                TubeCard(s)
                 GlassCard {
                     Text("Space", style = MaterialTheme.typography.titleMedium)
                     Control("Stereo width", s.width * 100, 0f..200f, "%.0f%%", "100% is as recorded") { Sound.change(Sound.settings.copy(width = it / 100)) }
@@ -89,6 +81,7 @@ fun SoundScreen(close: () -> Unit) {
                     }
                 }
                 LoFiCard(s)
+                NatureCard(s)
                 GlassCard {
                     Text("Volume and safety", style = MaterialTheme.typography.titleMedium)
                     Control("Volume before output", s.preamp, -24f..12f, "%+.1f dB") { Sound.change(Sound.settings.copy(preamp = it)) }
@@ -108,6 +101,104 @@ fun SoundScreen(close: () -> Unit) {
     }
 }
 
+/** Choose, change, copy, rename and remove presets. */
+@Composable
+private fun PresetCard() {
+    val name = Sound.presetName
+    var ask by remember { mutableStateOf<String?>(null) }       // "new" or "rename"
+    var removing by remember { mutableStateOf(false) }
+    val mine = !Sound.builtIn(name) && Sound.presets.any { it.first == name }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            Sound.presets.forEach { (n, p) -> Pill(if (Sound.changedBuiltIn(n)) "$n *" else n, name == n) { Sound.load(n, p) } }
+        }
+        GlassCard(padding = 14.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    Quiet(if (Sound.edited) "Changed, not saved yet" else if (Sound.changedBuiltIn(name)) "Your version of a built-in preset" else if (mine) "Your preset" else "Built-in preset")
+                }
+                if (Sound.edited) Pill("Save", true, Icons.Rounded.Check) { Sound.savePreset(name) }
+            }
+            Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                if (Sound.edited) Pill("Undo", icon = Icons.Rounded.Undo) { Sound.presets.firstOrNull { it.first == name }?.let { Sound.load(it.first, it.second) } }
+                Pill("Duplicate", icon = Icons.Rounded.ContentCopy) { Sound.savePreset(Sound.freeName(name)) }
+                Pill("Save as new", icon = Icons.Rounded.Add) { ask = "new" }
+                if (mine) Pill("Rename", icon = Icons.Rounded.Edit) { ask = "rename" }
+                if (mine) Pill("Delete", icon = Icons.Rounded.Delete) { removing = true }
+                if (Sound.changedBuiltIn(name)) Pill("Use the original", icon = Icons.Rounded.Restore) { Sound.deletePreset(name) }
+            }
+        }
+    }
+    ask?.let { what ->
+        var text by remember { mutableStateOf(if (what == "rename") name else "") }
+        AlertDialog({ ask = null }, title = { Text(if (what == "rename") "Rename preset" else "Save as a new preset") },
+            text = { OutlinedTextField(text, { text = it.take(24) }, label = { Text("Name") }, singleLine = true) },
+            confirmButton = { TextButton({ if (what == "rename") Sound.rename(name, text) else Sound.savePreset(text); ask = null }, enabled = text.isNotBlank() && (Sound.presets.none { it.first == text.trim() })) { Text("Save") } },
+            dismissButton = { TextButton({ ask = null }) { Text("Cancel") } })
+    }
+    if (removing) AlertDialog({ removing = false }, title = { Text("Delete $name?") }, text = { Text("This can't be undone.") },
+        confirmButton = { TextButton({ removing = false; Sound.deletePreset(name); factoryPresets[0].let { Sound.load(it.first, it.second) } }) { Text("Delete") } }, dismissButton = { TextButton({ removing = false }) { Text("Cancel") } })
+}
+
+/** 3D sound, faint details and automatic volume. */
+@Composable
+private fun MagicCard(s: SoundSettings) = GlassCard {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) { Text("Bee Magic", style = MaterialTheme.typography.titleMedium); Quiet("Listens to the song and brings it to life") }
+        val on = s.space > 0 || s.detail > 0 || s.autoLevel
+        Switch(on, { Sound.change(Sound.settings.copy(space = if (it) .6f else 0f, detail = if (it) .55f else 0f, autoLevel = it)) })
+    }
+    Control("3D sound", s.space * 100, 0f..100f, "%.0f%%", "Puts the music around you and keeps the voice in front. Best with headphones") { Sound.change(Sound.settings.copy(space = it / 100)) }
+    Control("Hidden details", s.detail * 100, 0f..100f, "%.0f%%", "Raises faint instruments and soft endings, and leaves loud sounds alone") { Sound.change(Sound.settings.copy(detail = it / 100)) }
+    var boost by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) { while (true) { boost = Player.boostDb(); kotlinx.coroutines.delay(500) } }
+    SwitchRow("Automatic volume", if (s.autoLevel && !Sound.pure && Player.playing) "This song: ${"%+.1f".format(boost)} dB" else "Makes quiet songs louder and very loud songs softer", s.autoLevel) { Sound.change(Sound.settings.copy(autoLevel = it)) }
+}
+
+@Composable
+private fun TubeCard(s: SoundSettings) = GlassCard {
+    SwitchRow("Tube amplifier", "Plays the song through a model of a real tube amplifier", s.tube > 0) { Sound.change(Sound.settings.copy(tube = if (it) .6f else 0f)) }
+    AnimatedVisibility(s.tube > 0) {
+        Column {
+            Control("Drive", s.tube * 100, 1f..100f, "%.0f%%", "Higher works the tubes harder: warmer, thicker and softer on peaks") { Sound.change(Sound.settings.copy(tube = it / 100)) }
+            Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { TubeKind.entries.forEach { k -> Pill(k.label, s.tubeKind == k) { Sound.change(Sound.settings.copy(tubeKind = k)) } } }
+            Quiet(s.tubeKind.about, Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+private fun natureIcon(n: Nature) = when (n) {
+    Nature.Rain -> Icons.Rounded.WaterDrop; Nature.Thunder -> Icons.Rounded.Thunderstorm; Nature.Wind -> Icons.Rounded.Air; Nature.Stream -> Icons.Rounded.Water
+    Nature.Sea -> Icons.Rounded.Waves; Nature.Fire -> Icons.Rounded.LocalFireDepartment; Nature.Night -> Icons.Rounded.NightsStay; Nature.Birds -> Icons.Rounded.Forest
+    Nature.White -> Icons.Rounded.Grain; Nature.Pink -> Icons.Rounded.BlurOn; Nature.Brown -> Icons.Rounded.Lens
+}
+
+/** Background sounds. Tap one to turn it on, then set how strong it is. */
+@Composable
+private fun NatureCard(s: SoundSettings) = GlassCard {
+    fun set(n: Nature, v: Float?) = Sound.change(Sound.settings.copy(nature = Sound.settings.nature.toMutableMap().also { if (v == null) it.remove(n) else it[n] = v }))
+    Text("Nature and noise", style = MaterialTheme.typography.titleMedium)
+    Quiet("Mix them with any song. They stop when the music stops.")
+    Nature.entries.chunked(4).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            row.forEach { n ->
+                val on = n in s.nature
+                val back by androidx.compose.animation.animateColorAsState(if (on) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(.09f), label = "nature")
+                Column(Modifier.weight(1f).bouncy(n.label) { set(n, if (on) null else .5f) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(if (on) 18.dp else 26.dp)).background(back), Alignment.Center) {
+                        Icon(natureIcon(n), null, tint = if (on) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current)
+                    }
+                    Text(n.label, Modifier.padding(top = 5.dp), style = MaterialTheme.typography.labelSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
+                }
+            }
+            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Nature.entries.filter { it in s.nature }.forEach { n -> Control(n.label, s.nature[n]!! * 100, 1f..100f, "%.0f%%") { set(n, it / 100) } }
+}
+
 @Composable
 private fun LoFiCard(s: SoundSettings) = GlassCard {
     val l = s.lofi
@@ -121,7 +212,17 @@ private fun LoFiCard(s: SoundSettings) = GlassCard {
             Control("Wobble", v.wobble * 100, 0f..100f, "%.0f%%") { set(v.copy(wobble = it / 100)) }
             Control("Dust", v.dust * 100, 0f..100f, "%.0f%%") { set(v.copy(dust = it / 100)) }
             Control("Room", v.room * 100, 0f..100f, "%.0f%%") { set(v.copy(room = it / 100)) }
-            Control("Beats", v.beats * 100, 0f..100f, "%.0f%%", "Soft drums in time with the song. They join in once its beat is found") { set(v.copy(beats = it / 100)) }
+            Control("Beats", v.beats * 100, 0f..100f, "%.0f%%", "Drums in time with the song. They join in once its beat is found") { set(v.copy(beats = it / 100)) }
+            AnimatedVisibility(v.beats > 0) {
+                Column {
+                    Quiet("Drum beat", Modifier.padding(top = 10.dp))
+                    Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { Groove.entries.forEach { g -> Pill(g.label, v.groove == g) { set(v.copy(groove = g)) } } }
+                    Quiet("Drum sound", Modifier.padding(top = 10.dp))
+                    Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { Kit.entries.forEach { k -> Pill(k.label, v.kit == k) { set(v.copy(kit = k)) } } }
+                    Control("Swing", v.swing * 100, 0f..100f, "%.0f%%", "How late the off-beats come") { set(v.copy(swing = it / 100)) }
+                    SwitchRow("Drum fills", "A small roll every eight bars", v.fills) { set(v.copy(fills = it)) }
+                }
+            }
         }
     }
 }

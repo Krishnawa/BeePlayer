@@ -10,3 +10,6 @@
 -dontwarn org.slf4j.**
 -dontwarn org.bouncycastle.**
 -dontwarn java.lang.management.**
+# The AI model runner is called from native code.
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**

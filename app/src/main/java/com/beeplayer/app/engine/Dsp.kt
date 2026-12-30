@@ -21,7 +21,13 @@ data class SoundSettings(
     val balance: Float = 0f,         // -1 left, 1 right
     val limiter: Boolean = true,
     val replayGain: Boolean = false,
-    val lofi: LoFi? = null
+    val lofi: LoFi? = null,
+    val space: Float = 0f,           // 0..1, Bee3D
+    val detail: Float = 0f,          // 0..1, lifts faint sounds
+    val autoLevel: Boolean = false,  // one loudness for quiet and loud songs
+    val tube: Float = 0f,            // 0..1
+    val tubeKind: TubeKind = TubeKind.Sweet,
+    val nature: Map<Nature, Float> = emptyMap()
 ) {
     val speed get() = lofi?.speed ?: 1f
 
@@ -39,11 +45,14 @@ val factoryPresets: List<Pair<String, SoundSettings>> = listOf(
     "Boom" to SoundSettings(bands = SoundSettings.graphic(3f, 2.5f, 1f, -1f, -1f), bass = 5f, bassFreq = 80f),
     "Ballad" to SoundSettings(bands = SoundSettings.graphic(-3f, -2f, -1f, -.5f, 1f, 2.5f, 3f, 2f, .5f, 0f)),
     "Brilliance" to SoundSettings(bands = SoundSettings.graphic(0f, 0f, 0f, -1f, -.5f, 0f, 1f, 2f, 3f, 3f), treble = 1.5f),
+    "Bewitched" to SoundSettings(bands = SoundSettings.graphic(1f, 1.5f, .5f, -.5f, -.5f, 0f, .5f, 1f, 1.5f, 2f), warmth = .15f, space = .6f, detail = .55f, autoLevel = true),
+    "Big Tube" to SoundSettings(tube = .6f),
     "Beyond" to SoundSettings(crossfeed = .6f),
     "Bedtime" to SoundSettings(bands = SoundSettings.graphic(-4f, -2f, 0f, 0f, 1f, 1f, 1f, 0f, -1f, -2f), preamp = -4f),
     "Backbeat" to SoundSettings(bands = SoundSettings.graphic(3f, 2.5f, 1f, -1f, -1.5f, -.5f, 1f, 2f, 2.5f, 2.5f)),
     "Baroque" to SoundSettings(bands = SoundSettings.graphic(1f, 1f, 0f, 0f, 0f, 0f, -.5f, -.5f, 1f, 1.5f), width = 1.15f),
     "Bedroom" to SoundSettings(warmth = .5f, width = .85f, lofi = LoFi()),
+    "Blue Rain" to SoundSettings(warmth = .4f, width = .9f, lofi = LoFi(speed = .85f, soften = .6f, dust = .2f, room = .4f, beats = .35f, groove = Groove.Breezy, kit = Kit.Soft), nature = mapOf(Nature.Rain to .5f)),
     "Beatdrop" to SoundSettings(bands = SoundSettings.graphic(3.5f, 3f, 1f, 0f, -1f, 0f, 0f, 1f, 2f, 3f), bass = 2f, width = 1.2f)
 )
 
@@ -51,8 +60,29 @@ val factoryPresets: List<Pair<String, SoundSettings>> = listOf(
 data class LoFi(
     val speed: Float = .88f,     // tape speed: lower is slower and deeper
     val soften: Float = .55f, val wobble: Float = .35f, val dust: Float = .3f, val room: Float = .3f,
-    val beats: Float = .45f     // these are 0..1
+    val beats: Float = .45f,     // these are 0..1
+    val groove: Groove = Groove.Boombap,
+    val kit: Kit = Kit.Dusty,
+    val swing: Float = .55f, val fills: Boolean = true
 )
+
+/**
+ * Drum patterns over four beats, 16 steps. The number is how hard the hit is, 0 to 9. A dot is silence.
+ * Songs with a slow pulse still sound relaxed, because the pattern follows the song's own beats.
+ */
+enum class Groove(val label: String, val kick: String, val snare: String, val hat: String, val extra: String) {
+    Boombap("Boom bap", "9.....4.8.5.....", "....8..2....8..3", "6.4.6.4.6.4.6.45", "................"),
+    Breezy("Breezy", "8.........6.....", "....6.......6...", "5...5...5...5.3.", "..2...2...2...2."),
+    Halftime("Half time", "9..........4....", "........8.......", "6.4.6.4.6.4.6.4.", "......3.......3."),
+    Bounce("Bounce", "9..5..7...5.....", "....8.......8.2.", "6.366.366.366.36", "................"),
+    Bossa("Bossa", "8..58..58..58..5", "................", "4.4.4.4.4.4.4.4.", "6..6..6...6..6.."),
+    Brush("Brushes", "6.......5.......", "3.355.333.355.33", "....5.......5...", "................"),
+    Busy("Trap hats", "9......5..7.....", "........8.......", "6464646464667777", "..........3....."),
+    Heartbeat("Heartbeat", "9.5.....8.4.....", "................", "................", "....3.......3...")
+}
+
+/** The sound of the drums. */
+enum class Kit(val label: String) { Dusty("Dusty"), Soft("Soft"), Deep("Deep 808"), Wood("Wooden") }
 
 /** Second-order filter (RBJ cookbook), one state per channel, two channels. */
 class Biquad {
@@ -133,6 +163,14 @@ class SoundChain(private val rate: Int) {
     private val feed = 1 - exp(-2 * PI * 700 / rate)
     private val limiter = Limiter(rate)
     private var tape: Tape? = null
+    private var space: Space? = null
+    private var tube: TubeAmp? = null
+    private var nature: NatureSounds? = null
+    private var detail: Detail? = null
+    private var auto: AutoLevel? = null
+    /** What automatic volume adds now, in dB. */
+    val boostDb get() = auto?.boostDb ?: 0f
+    fun newSong() { auto?.newSong() }
     /** Largest gain reduction in the last block, in dB. */
     val reductionDb get() = limiter.reductionDb
 
@@ -159,6 +197,8 @@ class SoundChain(private val rate: Int) {
 
     fun process(x: DoubleArray, frames: Int, s: SoundSettings, replayDb: Double) {
         update(s, replayDb)
+        if (s.autoLevel) (auto ?: AutoLevel(rate).also { auto = it }).process(x, frames) else auto = null
+        if (s.detail > 0) (detail ?: Detail(rate).also { detail = it }).process(x, frames, s.detail) else detail = null
         val f = filters
         val warm = s.warmth * 0.18
         val cross = s.crossfeed * 0.6
@@ -189,9 +229,12 @@ class SoundChain(private val rate: Int) {
             }
             x[2 * i] = l * left; x[2 * i + 1] = r * right
         }
+        if (s.tube > 0) (tube ?: TubeAmp(rate).also { tube = it }).process(x, frames, s.tube, s.tubeKind) else tube = null
+        if (s.space > 0) (space ?: Space(rate).also { space = it }).process(x, frames, s.space) else space = null
         val lofi = s.lofi
         if (lofi != null) (tape ?: Tape(rate).also { tape = it }).process(x, frames, lofi) else tape = null
-        if (s.limiter) limiter.process(x, frames)
+        if (s.nature.isNotEmpty() || nature != null) (nature ?: NatureSounds(rate).also { nature = it }).process(x, frames, s.nature)
+        if (s.limiter || s.autoLevel || s.detail > 0) limiter.process(x, frames)
         else {
             limiter.idle()
             for (i in 0 until frames * 2) x[i] = x[i].coerceIn(-1.0, 1.0)
@@ -341,52 +384,89 @@ class Tape(private val rate: Int) {
     }
 }
 
-/** Soft lo-fi drums, made on the fly and placed on the song's own beats. */
+/** Lo-fi drums, made on the fly and placed on the song's own beats. */
 class DrumMachine(private val rate: Int) {
-    private class Hit(val sound: DoubleArray, val gain: Double) { var at = 0 }
+    private class Hit(val sound: DoubleArray, val gain: Double, val pan: Double) { var at = 0 }
+    private class Sounds(val kick: DoubleArray, val snare: DoubleArray, val hat: DoubleArray, val extra: DoubleArray)
     private val random = java.util.Random(11)
-
-    private val kick = make(.28) { t -> sin(2 * PI * (48 * t + 5.5 * (1 - exp(-t * 28)))) * exp(-t * 13) }
-    private val snare = make(.2) { t ->
-        (random.nextDouble() * 2 - 1) * exp(-t * 26) * .55 + sin(2 * PI * 185 * t) * exp(-t * 30) * .5
-    }
-    private val hat = run {
-        var before = 0.0
-        make(.06) { t -> val w = random.nextDouble() * 2 - 1; val v = w - before; before = w; v * exp(-t * 90) * .35 }
-    }
     private val playing = ArrayList<Hit>()
+    private var kit: Kit? = null
+    private lateinit var sounds: Sounds
 
-    private fun make(seconds: Double, f: (Double) -> Double) = DoubleArray((seconds * rate).toInt()) { f(it.toDouble() / rate) }
+    private fun make(seconds: Double, f: (Double) -> Double) = DoubleArray((seconds * rate).toInt()) {
+        val left = 1 - it / (seconds * rate)
+        f(it.toDouble() / rate) * min(1.0, left * 12)       // ends without a click
+    }
+    private fun noise() = random.nextDouble() * 2 - 1
+    /** Noise with only its highs, or only its lows. */
+    private fun hiss(cut: Double, high: Boolean): () -> Double {
+        val k = 1 - exp(-2 * PI * cut / rate); var low = 0.0
+        return { val w = noise(); low += (w - low) * k; if (high) w - low else low * 2 }
+    }
+    private fun kick(seconds: Double, pitch: Double, drop: Double, fade: Double, click: Double): DoubleArray {
+        val c = hiss(3000.0, false)
+        return make(seconds) { t -> tanh(1.3 * sin(2 * PI * (pitch * t + drop * (1 - exp(-t * 28))))) * exp(-t * fade) + c() * click * exp(-t * 350) }
+    }
+    private fun snare(tone: Double, body: Double, air: Double, fade: Double): DoubleArray {
+        val n = hiss(1800.0, true)
+        return make(.26) { t -> n() * exp(-t * fade) * air + (sin(2 * PI * tone * t) + .5 * sin(2 * PI * tone * 1.6 * t)) * exp(-t * 30) * body }
+    }
+    private fun hat(cut: Double, fade: Double, gain: Double): DoubleArray { val n = hiss(cut, true); return make(.09) { t -> n() * exp(-t * fade) * gain } }
+    /** A rim click or wood block. */
+    private fun rim(pitch: Double, fade: Double) = make(.12) { t -> (sin(2 * PI * pitch * t) + .6 * sin(2 * PI * pitch * 1.51 * t)) * exp(-t * fade) * .5 }
+
+    private fun choose(k: Kit) {
+        if (k == kit) return
+        kit = k
+        sounds = when (k) {
+            Kit.Dusty -> Sounds(kick(.3, 48.0, 5.5, 13.0, .25), snare(185.0, .5, .55, 24.0), hat(6500.0, 85.0, .5), rim(1700.0, 70.0))
+            Kit.Soft -> Sounds(kick(.32, 45.0, 3.0, 14.0, .05), snare(170.0, .35, .3, 30.0), hat(8000.0, 110.0, .35), rim(1100.0, 60.0))
+            Kit.Deep -> Sounds(kick(.75, 41.0, 4.2, 4.6, .15), snare(210.0, .4, .7, 18.0), hat(9000.0, 100.0, .55), rim(2100.0, 90.0))
+            Kit.Wood -> Sounds(kick(.24, 62.0, 2.6, 18.0, .2), rim(820.0, 38.0), hat(5200.0, 60.0, .3), rim(1350.0, 55.0))
+        }
+    }
 
     /** Song time runs from [start] and moves [step] seconds per frame. */
-    fun process(x: DoubleArray, frames: Int, start: Double, step: Double, beats: DoubleArray, level: Float) {
+    fun process(x: DoubleArray, frames: Int, start: Double, step: Double, beats: DoubleArray, s: LoFi) {
+        choose(s.kit)
         val end = start + frames * step
         var i = beats.binarySearch(start - 1.5).let { if (it < 0) -it - 1 else it }
         val due = ArrayList<Pair<Int, Hit>>()
-        fun add(time: Double, sound: DoubleArray, gain: Double) {
-            if (time >= start && time < end) due += ((time - start) / step).toInt().coerceIn(0, frames - 1) to Hit(sound, gain)
+        fun add(time: Double, sound: DoubleArray, gain: Double, pan: Double) {
+            if (time >= start && time < end) due += ((time - start) / step).toInt().coerceIn(0, frames - 1) to Hit(sound, gain, pan)
         }
         while (i < beats.size && beats[i] < end) {
             val gap = if (i + 1 < beats.size) beats[i + 1] - beats[i] else .5
-            when (i % 4) {
-                0 -> add(beats[i], kick, .85)
-                2 -> { add(beats[i], kick, .7); add(beats[i] - gap * .42, kick, .4) }
-                else -> add(beats[i], snare, .5)
+            // Every eighth bar ends with a small drum fill.
+            val fill = s.fills && i / 4 % 8 == 7 && i % 4 == 3
+            for (q in 0..3) {
+                val at = i % 4 * 4 + q
+                // Off-beats come late, and hits differ a little, as a person would play them.
+                val late = when (q) { 1 -> .06; 2 -> .10; 3 -> .10; else -> 0.0 } * s.swing
+                // The same place in the song always sounds the same, whatever the block size.
+                val shake = ((i * 7919L + q * 104729L) * 2654435761L ushr 7 and 1023) / 1023.0
+                val time = beats[i] + gap * (q / 4.0 + late) + shake * .008
+                fun hit(row: String, sound: DoubleArray, gain: Double, pan: Double) {
+                    val v = row[at] - '0'
+                    if (v in 1..9) add(time, sound, gain * v / 9.0 * (.86 + .14 * shake), pan)
+                }
+                hit(s.groove.kick, sounds.kick, .9, 0.0)
+                if (fill) add(time, sounds.snare, .22 + q * .1, -.2 + q * .15) else hit(s.groove.snare, sounds.snare, .6, 0.0)
+                hit(s.groove.hat, sounds.hat, .6, .25)
+                hit(s.groove.extra, sounds.extra, .6, -.35)
             }
-            add(beats[i], hat, .5)
-            add(beats[i] + gap * .58, hat, .3)      // a late off-beat gives the lazy swing
             i++
         }
         due.sortBy { it.first }
         var next = 0
+        val level = s.beats * .6
         for (k in 0 until frames) {
             while (next < due.size && due[next].first == k) playing += due[next++].second
             if (playing.isEmpty()) continue
-            var v = 0.0
-            for (h in playing) v += h.sound[h.at++] * h.gain
+            var l = 0.0; var r = 0.0
+            for (h in playing) { val v = h.sound[h.at++] * h.gain; l += v * (1 - h.pan); r += v * (1 + h.pan) }
             playing.removeAll { it.at >= it.sound.size }
-            v *= level * .55
-            x[2 * k] += v; x[2 * k + 1] += v
+            x[2 * k] += l * level; x[2 * k + 1] += r * level
         }
     }
 

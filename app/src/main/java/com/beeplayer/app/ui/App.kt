@@ -8,6 +8,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,7 +45,7 @@ fun Root() {
     val prefs = remember { context.getSharedPreferences("ui", Context.MODE_PRIVATE) }
     var theme by remember { mutableStateOf(prefs.getString("theme", "Dark")!!) }
     val art = Player.current?.let { rememberCover(it) }
-    val accent = remember(art) { accentOf(art) }
+    val accent = Accents.getOrNull(Prefs.accent)?.second ?: remember(art) { accentOf(art) }
     BeeTheme(theme, accent) {
         val dark = LocalBee.current.dark
         val view = LocalView.current
@@ -131,7 +133,7 @@ private fun NavBar(tab: Int, modifier: Modifier, pick: (Int) -> Unit) {
             val ink by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, label = "nav")
             Column(Modifier.weight(1f).clip(CircleShape)
                 .background(if (on) MaterialTheme.colorScheme.primary.copy(.16f) else Color.Transparent)
-                .clickable { pick(i) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                .bouncy { pick(i) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(icon, null, Modifier.size(22.dp), ink)
                 Text(name, color = ink, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
@@ -143,7 +145,11 @@ private fun NavBar(tab: Int, modifier: Modifier, pick: (Int) -> Unit) {
 private fun MiniPlayer(song: Song, modifier: Modifier, open: () -> Unit) {
     var part by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(song.key) { while (true) { part = Player.positionMs / song.durationMs.coerceAtLeast(1).toFloat(); delay(500) } }
-    Column(modifier.fillMaxWidth().clickable(onClick = open)) {
+    // Swipe up to open, or sideways to change the song.
+    Column(modifier.fillMaxWidth().clickable(onClick = open).pointerInput(Unit) {
+        var x = 0f; var y = 0f
+        detectDragGestures({ x = 0f; y = 0f }, { if (y < -60 && -y > kotlin.math.abs(x)) open() else if (kotlin.math.abs(x) > 140) Player.skip(if (x < 0) 1 else -1) }) { c, d -> x += d.x; y += d.y; c.consume() }
+    }) {
         Row(Modifier.padding(start = 10.dp, end = 6.dp, top = 9.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(song, Modifier.size(46.dp), 14.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -194,6 +200,10 @@ private fun DacDialog() {
 }
 
 /** Checks GitHub each time the app opens, and offers a newer release. */
+private var checkAgain by mutableIntStateOf(0)
+/** Asked for in Settings. Says so when there is nothing new. */
+fun checkForUpdate() { checkAgain++ }
+
 @Composable
 private fun UpdateDialog() {
     val context = LocalContext.current
@@ -210,6 +220,12 @@ private fun UpdateDialog() {
         }
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch) }
+    }
+    LaunchedEffect(checkAgain) {
+        if (checkAgain == 0) return@LaunchedEffect
+        val found = runCatching { Updater.check() }
+        update = found.getOrNull()
+        if (update == null) android.widget.Toast.makeText(context, if (found.isSuccess) "You have the latest version" else "Could not reach GitHub. Check your connection.", android.widget.Toast.LENGTH_LONG).show()
     }
     val u = update ?: return
     fun install(apk: File) {

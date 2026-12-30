@@ -3,11 +3,14 @@ package com.beeplayer.app.ui
 import android.graphics.Bitmap
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
+import android.view.HapticFeedbackConstants
 import android.widget.ImageView
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +80,23 @@ fun BeeTheme(theme: String, accent: Color, content: @Composable () -> Unit) {
 private fun Color.darkerForLight(): Color {
     val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(toArgb(), it) }
     return Color.hsv(hsv[0], maxOf(.75f, hsv[1]).coerceAtMost(1f), .5f)
+}
+
+/** Accent colours to choose from. The first follows the cover. */
+val Accents = listOf("Cover" to null, "Honey" to Honey, "Coral" to Color(0xFFFF8A73), "Rose" to Color(0xFFFF8FB8), "Violet" to Color(0xFFBFA2FF),
+    "Sky" to Color(0xFF7FC4FF), "Mint" to Color(0xFF74E0B4), "Lime" to Color(0xFFCBE86B))
+
+/** Sinks a little under the finger, springs back, and gives a light tap of vibration. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.bouncy(label: String? = null, long: (() -> Unit)? = null, click: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val down by source.collectIsPressedAsState()
+    val size by animateFloatAsState(if (down) .88f else 1f, spring(dampingRatio = .45f, stiffness = 700f), label = "press")
+    val view = LocalView.current
+    fun tick(kind: Int) { if (Prefs.haptics) view.performHapticFeedback(kind) }
+    return graphicsLayer { scaleX = size; scaleY = size }.combinedClickable(source, null, onClickLabel = label,
+        onLongClick = long?.let { { tick(HapticFeedbackConstants.LONG_PRESS); it() } }) { tick(HapticFeedbackConstants.CONTEXT_CLICK); click() }
 }
 
 /** The strongest lively colour in a cover, light enough to read on dark glass. */
@@ -179,6 +200,7 @@ fun LivingCover(song: Song, modifier: Modifier) {
         if (Prefs.movingCovers) value = Covers.animated(context, song)
     }
     val playing = Player.playing
+    if (Prefs.vinyl) { Vinyl(song, modifier, playing); return }
     val size by animateFloatAsState(if (playing) 1f else .9f, spring(dampingRatio = .7f, stiffness = 180f), label = "cover")
     val drift = rememberInfiniteTransition(label = "drift")
     val t by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(16000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "drift")
@@ -192,6 +214,26 @@ fun LivingCover(song: Song, modifier: Modifier) {
             if (v.drawable !== d) v.setImageDrawable(d)
             (d as? AnimatedImageDrawable)?.let { if (playing) it.start() else it.stop() }
         }
+    }
+}
+
+/** The cover as a turning record. It speeds up and slows down like a real one. */
+@Composable
+private fun Vinyl(song: Song, modifier: Modifier, playing: Boolean) {
+    var angle by remember { mutableFloatStateOf(0f) }
+    val speed by animateFloatAsState(if (playing) 1f else 0f, tween(1400), label = "platter")
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) withFrameNanos { now -> if (last > 0) angle = (angle + speed * 200f * (now - last) / 1e9f) % 360f; last = now }
+    }
+    Box(modifier.shadow(30.dp, CircleShape, spotColor = MaterialTheme.colorScheme.primary.copy(.6f)).clip(CircleShape).background(Color(0xFF100F0E)), Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2
+            for (i in 0..22) drawCircle(Color.White.copy(if (i % 5 == 0) .10f else .045f), r * (.64f + i * .0155f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx() * .7f))
+            drawCircle(Brush.sweepGradient(listOf(Color.White.copy(.13f), Color.Transparent, Color.Transparent, Color.White.copy(.13f), Color.Transparent, Color.Transparent, Color.White.copy(.13f))), r)
+        }
+        Box(Modifier.fillMaxSize(.62f).graphicsLayer { rotationZ = angle }.clip(CircleShape)) { Cover(song, Modifier.fillMaxSize(), 0.dp) }
+        Box(Modifier.size(16.dp).clip(CircleShape).background(LocalBee.current.base))
     }
 }
 
@@ -213,7 +255,7 @@ fun Quiet(text: String, modifier: Modifier = Modifier, style: TextStyle = Materi
 
 @Composable
 fun GlassButton(icon: ImageVector, label: String, size: Dp = 46.dp, tint: Color = LocalContentColor.current, click: () -> Unit) =
-    Box(Modifier.size(size).glass(CircleShape).clickable(onClick = click), Alignment.Center) {
+    Box(Modifier.size(size).bouncy(click = click).glass(CircleShape), Alignment.Center) {
         Icon(icon, label, Modifier.size(size * .5f), tint)
     }
 
@@ -222,7 +264,7 @@ fun Pill(text: String, selected: Boolean = false, icon: ImageVector? = null, cli
     val accent = MaterialTheme.colorScheme.primary
     val back by animateColorAsState(if (selected) accent else Color.Transparent, label = "pill")
     val ink = if (selected) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current
-    Row(Modifier.glass(CircleShape).background(back).then(if (click != null) Modifier.clickable(onClick = click) else Modifier)
+    Row((if (click != null) Modifier.bouncy(click = click) else Modifier).glass(CircleShape).background(back)
         .heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         if (icon != null) Icon(icon, null, Modifier.size(17.dp), ink)
         Text(text, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -237,7 +279,8 @@ fun BigButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = tr
 fun SwitchRow(title: String, about: String, on: Boolean, change: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().clickable { change(!on) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(title); if (about.isNotEmpty()) Quiet(about) }
-        Switch(on, change)
+        val view = LocalView.current
+        Switch(on, { if (Prefs.haptics) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK); change(it) })
     }
 
 fun clock(ms: Long): String {

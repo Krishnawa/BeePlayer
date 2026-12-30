@@ -126,6 +126,8 @@ class EngineTest {
         assertTrue(looksLikeClip("AUD-20261201-WA0004.mp3", 200_000, true))
         assertTrue(looksLikeClip("WhatsApp Audio 2026-12-01 at 10.20.30 AM.mpeg", 200_000, true))
         assertTrue(looksLikeClip("clip.mp3", 9_000, false))
+        assertTrue(isChatApp("com.whatsapp.w4b")); assertFalse(isChatApp("com.android.chrome"))
+        assertTrue(isChatName("WhatsApp Audio")); assertFalse(isChatName("Podcasts")); assertFalse(isChatName("Aashiqui 2"))
         for (f in listOf("Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Audio/", "WhatsApp Business/Media/WhatsApp Business Documents/")) assertFalse(f, usuallyMusic(f))
         assertFalse(looksLikeClip("Intro.flac", 20_000, true))
         assertFalse(looksLikeClip("Song.mp3", 200_000, false))

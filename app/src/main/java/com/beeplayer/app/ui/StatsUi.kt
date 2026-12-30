@@ -181,7 +181,8 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> U
                     "${f.path.trimEnd('/')}  ·  ${if (f.count == 1) "1 file" else "${f.count} files"}", f.on) { Player.chooseFolder(f, it) }
             } }
         },
-        confirmButton = { TextButton({ folders = false }) { Text("Done") } })
+        confirmButton = { TextButton({ folders = false }) { Text("Done") } },
+        dismissButton = if (Prefs.hidden.isEmpty()) null else ({ TextButton({ Prefs.hidden = emptySet() }) { Text("Show ${if (Prefs.hidden.size == 1) "1 hidden song" else "${Prefs.hidden.size} hidden songs"}") } }))
     if (clearing) AlertDialog({ clearing = false }, title = { Text("Clear listening history?") }, text = { Text("Your stats start again from zero. This can't be undone.") },
         confirmButton = { TextButton({ Store.of(context).clearPlays(); clearing = false }) { Text("Clear") } }, dismissButton = { TextButton({ clearing = false }) { Text("Cancel") } })
 }

@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.compose.runtime.*
 import com.beeplayer.app.engine.LiveFrame
+import com.beeplayer.app.engine.isChatApp
 import com.beeplayer.app.engine.looksLikeClip
 import com.beeplayer.app.engine.usuallyMusic
 import org.json.JSONArray
@@ -29,7 +30,7 @@ data class DacInfo(val name: String, val rates: List<Int>, val maxBits: Int, val
 object Player {
     var phoneSongs by mutableStateOf(listOf<Song>()); private set
     var phoneFolders by mutableStateOf(listOf<PhoneFolder>()); private set
-    val songs by derivedStateOf { phoneSongs + Network.songs }
+    val songs by derivedStateOf { (phoneSongs + Network.songs).let { all -> val h = Prefs.hidden; if (h.isEmpty()) all else all.filter { it.key !in h } } }
     var loaded by mutableStateOf(false); private set
     var current by mutableStateOf<Song?>(null); private set
     var playing by mutableStateOf(false); private set
@@ -128,6 +129,11 @@ object Player {
         }
     }
 
+    fun hide(song: Song) { Prefs.hidden = Prefs.hidden + song.key; removeFromQueue(song) }
+
+    /** The phone folder a song is in, or null for songs on a server. */
+    fun folderOf(song: Song) = if (song.onNetwork) null else phoneFolders.firstOrNull { it.path == song.folder.substringBeforeLast('/', "") + "/" || it.path == song.folder.substringBeforeLast('/', "") }
+
     fun chooseFolder(folder: PhoneFolder, on: Boolean) {
         Prefs.chooseFolder(folder.path, on)
         phoneFolders = phoneFolders.map { if (it.path == folder.path) it.copy(on = on) else it }
@@ -148,7 +154,8 @@ object Player {
             arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.TRACK,
                 MediaStore.Audio.Media.DATE_ADDED, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DISPLAY_NAME,
-                MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.IS_RECORDING),
+                MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.IS_RECORDING,
+                MediaStore.Audio.Media.OWNER_PACKAGE_NAME),
             "${MediaStore.Audio.Media.IS_MUSIC} != 0 OR $m IN (?,?,?,?)",
             arrayOf("audio/flac", "audio/x-wav", "audio/wav", "audio/x-flac"), MediaStore.Audio.Media.TITLE)?.use { c ->
             fun text(i: Int, other: String) = c.getString(i)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: other
@@ -156,8 +163,9 @@ object Player {
                 val folder = text(9, ""); val choice = Prefs.folderChoice(folder)
                 counts[folder] = (counts[folder] ?: 0) + 1
                 val shown = on.getOrPut(folder) { choice ?: usuallyMusic(folder) }
-                // Someone who turned a folder on themselves gets everything in it.
-                if (!shown || choice == null && (c.getInt(10) != 0 || looksLikeClip(text(8, ""), c.getLong(3), text(2, "").isNotEmpty()))) continue
+                if (!shown) continue
+                // Someone who turned on a chat or recordings folder gets everything in it. Music folders are always cleaned.
+                if (usuallyMusic(folder) && (c.getInt(10) != 0 || isChatApp(c.getString(11).orEmpty()) || looksLikeClip(text(8, ""), c.getLong(3), text(2, "").isNotEmpty()))) continue
                 val id = c.getLong(0)
                 out += Song("m:$id", text(1, "Unknown"), text(2, "Unknown artist"), text(4, "Unknown album"), c.getInt(5) % 1000,
                     c.getLong(3), ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString(),

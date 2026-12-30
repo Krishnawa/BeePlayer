@@ -34,6 +34,12 @@ object Prefs {
 
     fun init(context: Context) { if (!::ui.isInitialized) ui = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
+    /** Songs the user hid one by one. */
+    private val hiddenState by lazy { androidx.compose.runtime.mutableStateOf(ui.getStringSet("hidden", null)?.toSet() ?: emptySet()) }
+    var hidden: Set<String>
+        get() = hiddenState.value
+        set(v) { hiddenState.value = v; ui.edit().putStringSet("hidden", v).apply() }
+
     /** The user's own choice for a phone folder, or null to let the app decide. */
     fun folderChoice(folder: String): Boolean? = if (ui.contains("folder:$folder")) ui.getBoolean("folder:$folder", true) else null
     fun chooseFolder(folder: String, on: Boolean) = ui.edit().putBoolean("folder:$folder", on).apply()

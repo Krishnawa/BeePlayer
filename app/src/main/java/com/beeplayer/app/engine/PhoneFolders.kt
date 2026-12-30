@@ -13,6 +13,13 @@ fun usuallyMusic(folder: String): Boolean {
     return parts.none { it.lowercase() in otherSounds || chatAndCalls.containsMatchIn(it) }
 }
 
+/** Apps whose saved sounds are messages, wherever they put them. */
+private val chatApps = listOf("com.whatsapp", "org.telegram", "org.thunderdog", "com.facebook", "com.instagram", "com.snapchat", "org.thoughtcrime")
+fun isChatApp(packageName: String) = chatApps.any { packageName.startsWith(it) }
+
+/** For folders on a server, where only backups of chats and calls are left out. */
+fun isChatName(name: String) = chatAndCalls.containsMatchIn(name) || chatFile.matches(name)
+
 /** Whether a sound in a music folder is still no song: chat audio, or a short clip without an artist. */
 fun looksLikeClip(fileName: String, durationMs: Long, hasArtist: Boolean) =
     chatFile.matches(fileName) || (!hasArtist && durationMs in 1..29_999)

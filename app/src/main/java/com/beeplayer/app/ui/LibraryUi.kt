@@ -61,6 +61,11 @@ fun SongRow(song: Song, list: List<Song>, trailing: String = "") {
                 val by = Player.songs.associateBy { it.key }
                 Player.play(song, listOf(song) + order.mapNotNull { by[it] })
             })
+            DropdownMenuItem({ Text("Hide this song") }, { menu = false; Player.hide(song) })
+            Player.folderOf(song)?.let { f ->
+                DropdownMenuItem({ Text("Hide this folder"); }, { menu = false; Player.chooseFolder(f, false) },
+                    trailingIcon = { Quiet(f.path.trimEnd('/').substringAfterLast('/').ifEmpty { "Main storage" }, maxLines = 1) })
+            }
         }
     }
 }

@@ -25,5 +25,7 @@ path = /tmp/share
 read only = yes
 C
 sudo useradd -M bee || true; printf 'honey1\nhoney1\n' | sudo smbpasswd -s -a bee; sudo chmod -R a+rX /tmp/share; sudo systemctl restart smbd
-cd /tmp; apt-get download -q wesnoth-1.16-music >/dev/null; dpkg-deb -x wesnoth-1.16-music*.deb /tmp/w; mkdir -p /tmp/phone/w
-for n in sad love_theme transience silvan_sanctuary frantic-old northerners northern_mountains battle-epic main_menu suspense wanderer knolls loyalists; do cp $(find /tmp/w -name $n.ogg) /tmp/phone/w/; done; ls /tmp/phone/w | wc -l
+cd /tmp; set +e; W=$(apt-cache search --names-only 'wesnoth-1.*-music' | cut -d' ' -f1 | head -1); echo "## package $W"
+apt-get download -q $W >/dev/null || (curl -sL -o wesnoth-1.16-music.deb http://archive.ubuntu.com/ubuntu/pool/universe/w/wesnoth-1.16/$(curl -s http://archive.ubuntu.com/ubuntu/pool/universe/w/wesnoth-1.16/ | grep -o 'wesnoth-1.16-music_[^"]*all.deb' | head -1))
+for d in wesnoth-1*.deb; do dpkg-deb -x $d /tmp/w; done; mkdir -p /tmp/phone/w
+for n in sad love_theme transience silvan_sanctuary frantic-old northerners northern_mountains battle-epic main_menu suspense wanderer knolls loyalists; do cp $(find /tmp/w -name $n.ogg) /tmp/phone/w/; done; ls /tmp/phone/w | wc -l; true

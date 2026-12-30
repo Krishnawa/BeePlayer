@@ -12,8 +12,13 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import androidx.compose.runtime.*
 import com.beeplayer.app.engine.LiveFrame
+import com.beeplayer.app.engine.looksLikeClip
+import com.beeplayer.app.engine.usuallyMusic
 import org.json.JSONArray
 import kotlin.concurrent.thread
+
+/** A folder on the phone with sound files in it. */
+data class PhoneFolder(val path: String, val count: Int, val on: Boolean)
 
 enum class Repeat { Off, All, One }
 
@@ -23,6 +28,7 @@ data class DacInfo(val name: String, val rates: List<Int>, val maxBits: Int, val
 /** Playback state and queue. All public functions are called on the main thread. */
 object Player {
     var phoneSongs by mutableStateOf(listOf<Song>()); private set
+    var phoneFolders by mutableStateOf(listOf<PhoneFolder>()); private set
     val songs by derivedStateOf { phoneSongs + Network.songs }
     var loaded by mutableStateOf(false); private set
     var current by mutableStateOf<Song?>(null); private set
@@ -48,6 +54,7 @@ object Player {
     private var resumeAt = 0L                // where to start when there is no engine
     private var askAboutDac = false
     private var scanning = false
+    private var scanAgain = false
 
     // Read by the audio thread, which must not wait for the main thread.
     @Volatile private var plan = listOf<Song>()
@@ -108,16 +115,23 @@ object Player {
     // ---- Library ----
 
     fun scan() {
-        if (scanning) return
+        if (scanning) { scanAgain = true; return }
         scanning = true
         thread(name = "bee-scan") {
             val result = runCatching { query() }
             main.post {
                 scanning = false; loaded = true
-                result.getOrNull()?.let { if (it != phoneSongs) phoneSongs = it }
+                result.getOrNull()?.let { (list, folders) -> if (list != phoneSongs) phoneSongs = list; phoneFolders = folders }
                 libraryChanged()
+                if (scanAgain) { scanAgain = false; scan() }
             }
         }
+    }
+
+    fun chooseFolder(folder: PhoneFolder, on: Boolean) {
+        Prefs.chooseFolder(folder.path, on)
+        phoneFolders = phoneFolders.map { if (it.path == folder.path) it.copy(on = on) else it }
+        scan()
     }
 
     fun libraryChanged() {
@@ -125,25 +139,32 @@ object Player {
         Moods.measure(songs)
     }
 
-    private fun query(): List<Song> {
+    private fun query(): Pair<List<Song>, List<PhoneFolder>> {
         val out = ArrayList<Song>()
+        val counts = sortedMapOf<String, Int>(String.CASE_INSENSITIVE_ORDER)
+        val on = HashMap<String, Boolean>()
         val m = MediaStore.Audio.Media.MIME_TYPE
         app.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.TRACK,
                 MediaStore.Audio.Media.DATE_ADDED, MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DISPLAY_NAME,
-                MediaStore.Audio.Media.RELATIVE_PATH),
+                MediaStore.Audio.Media.RELATIVE_PATH, MediaStore.Audio.Media.IS_RECORDING),
             "${MediaStore.Audio.Media.IS_MUSIC} != 0 OR $m IN (?,?,?,?)",
             arrayOf("audio/flac", "audio/x-wav", "audio/wav", "audio/x-flac"), MediaStore.Audio.Media.TITLE)?.use { c ->
             fun text(i: Int, other: String) = c.getString(i)?.takeIf { it.isNotBlank() && it != "<unknown>" } ?: other
             while (c.moveToNext()) {
+                val folder = text(9, ""); val choice = Prefs.folderChoice(folder)
+                counts[folder] = (counts[folder] ?: 0) + 1
+                val shown = on.getOrPut(folder) { choice ?: usuallyMusic(folder) }
+                // Someone who turned a folder on themselves gets everything in it.
+                if (!shown || choice == null && (c.getInt(10) != 0 || looksLikeClip(text(8, ""), c.getLong(3), text(2, "").isNotEmpty()))) continue
                 val id = c.getLong(0)
                 out += Song("m:$id", text(1, "Unknown"), text(2, "Unknown artist"), text(4, "Unknown album"), c.getInt(5) % 1000,
                     c.getLong(3), ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString(),
                     c.getLong(6), c.getLong(7), text(9, "") + text(8, ""))
             }
         }
-        return out
+        return out to counts.map { (path, n) -> PhoneFolder(path, n, on[path] == true) }
     }
 
     // ---- Playback ----

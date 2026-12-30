@@ -34,6 +34,10 @@ object Prefs {
 
     fun init(context: Context) { if (!::ui.isInitialized) ui = context.applicationContext.getSharedPreferences("ui", Context.MODE_PRIVATE) }
 
+    /** The user's own choice for a phone folder, or null to let the app decide. */
+    fun folderChoice(folder: String): Boolean? = if (ui.contains("folder:$folder")) ui.getBoolean("folder:$folder", true) else null
+    fun chooseFolder(folder: String, on: Boolean) = ui.edit().putBoolean("folder:$folder", on).apply()
+
     private fun flag(name: String, default: Boolean) = object : kotlin.properties.ReadWriteProperty<Any?, Boolean> {
         val state by lazy { androidx.compose.runtime.mutableStateOf(ui.getBoolean(name, default)) }
         override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = state.value

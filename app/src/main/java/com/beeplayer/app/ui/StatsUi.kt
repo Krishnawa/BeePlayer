@@ -132,6 +132,7 @@ private fun Bars(values: List<Pair<String, Long>>, modifier: Modifier, labelEver
 fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> Unit) {
     val context = LocalContext.current
     var clearing by remember { mutableStateOf(false) }
+    var folders by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 190.dp), Arrangement.spacedBy(14.dp)) {
         ScreenTitle("Settings")
         Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().glass().clickable(onClick = openSound).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -159,6 +160,10 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> U
                         android.net.Uri.parse("package:" + context.packageName)))
                 }
             }
+            Row(Modifier.fillMaxWidth().clickable { folders = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Phone folders"); Quiet("${Player.phoneFolders.count { it.on }} of ${Player.phoneFolders.size} used. Chats and recordings stay out.") }
+                Icon(Icons.Rounded.ChevronRight, null)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(songCount(Player.songs.size)); Quiet("${Moods.measured} sorted by mood") }
                 TextButton({ Player.scan(); Network.scan() }) { Text("Scan again") }
@@ -167,6 +172,16 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> U
         }
         Quiet("BeePlayer ${BuildConfig.VERSION_NAME}", Modifier.padding(horizontal = 24.dp))
     }
+    if (folders) AlertDialog({ folders = false }, title = { Text("Phone folders") },
+        text = {
+            if (Player.phoneFolders.isEmpty()) Text("No sound files found on this phone.")
+            else LazyColumn { items(Player.phoneFolders.size, { Player.phoneFolders[it].path }) { i ->
+                val f = Player.phoneFolders[i]
+                SwitchRow(f.path.trimEnd('/').substringAfterLast('/').ifEmpty { "Main storage" },
+                    "${f.path.trimEnd('/')}  ·  ${if (f.count == 1) "1 file" else "${f.count} files"}", f.on) { Player.chooseFolder(f, it) }
+            } }
+        },
+        confirmButton = { TextButton({ folders = false }) { Text("Done") } })
     if (clearing) AlertDialog({ clearing = false }, title = { Text("Clear listening history?") }, text = { Text("Your stats start again from zero. This can't be undone.") },
         confirmButton = { TextButton({ Store.of(context).clearPlays(); clearing = false }) { Text("Clear") } }, dismissButton = { TextButton({ clearing = false }) { Text("Cancel") } })
 }

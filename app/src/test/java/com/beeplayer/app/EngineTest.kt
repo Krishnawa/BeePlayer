@@ -275,6 +275,7 @@ class EngineTest {
         assertEquals(Script.Malayalam, scriptOf("എന്റെ പാട്ട്"))
         assertEquals(Script.Devanagari, scriptOf("तुम ही हो (yeah)"))
         assertNull(scriptOf("Tum hi ho"))
-        assertEquals("tum hee ho", easyLatin("tuma hī hō", Script.Devanagari))
+        assertEquals("tum hi ho", easyLatin("tuma hī hō", Script.Devanagari))
+        assertEquals("mera dil, neela aasmaan", easyLatin("mērā dila, nīlā āsmāna", Script.Devanagari))
     }
 }

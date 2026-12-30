@@ -37,6 +37,8 @@ fun easyLatin(latin: String, script: Script?): String {
         if (drops) word = Regex("""([^aeiouāīūēōṛ\W])a(?=\W*$)""").replace(word) { m ->
             if (m.range.first == 0) m.value else m.groupValues[1]
         }
+        // People write "mera" and "tum hi", not "meraa" and "tum hee".
+        word = Regex("""[āīū](?=[\W]*$)""").replace(word) { when (it.value) { "ā" -> "a"; "ī" -> "i"; else -> "u" } }
         word.replace("ā", "aa").replace("ī", "ee").replace("ū", "oo").replace("ṛ", "r").replace("c", "ch").replace("chh", "chh")
             .replace("ś", "sh").replace("ṣ", "sh").replace("ṁ", "n").replace("ṃ", "n").replace("m̐", "n")
             .let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFD) }

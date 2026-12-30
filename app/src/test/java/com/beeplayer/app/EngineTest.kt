@@ -119,6 +119,16 @@ class EngineTest {
         assertEquals(4608, f.kbps)
     }
 
+    @Test fun chatsAndRecordingsAreNotMusic() {
+        for (f in listOf("Music/", "Music/Arijit Singh/Aashiqui 2/", "Download/", "Music/Live Recordings 1999/", "")) assertTrue(f, usuallyMusic(f))
+        for (f in listOf("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Audio/", "WhatsApp/Media/WhatsApp Voice Notes/202652/", "Telegram/Telegram Audio/",
+            "Recordings/", "Recordings/Call/", "Music/Voice Recorder/", "Ringtones/", "MIUI/sound_recorder/call_rec/", "CallRecordings/")) assertFalse(f, usuallyMusic(f))
+        assertTrue(looksLikeClip("AUD-20261201-WA0004.mp3", 200_000, true))
+        assertTrue(looksLikeClip("clip.mp3", 9_000, false))
+        assertFalse(looksLikeClip("Intro.flac", 20_000, true))
+        assertFalse(looksLikeClip("Song.mp3", 200_000, false))
+    }
+
     @Test fun clippingIsCounted() {
         val a = Analyzer(48000)
         val x = DoubleArray(9600) { (1.3 * sin(2 * PI * 100 * (it / 2) / 48000)).coerceIn(-1.0, 1.0) }

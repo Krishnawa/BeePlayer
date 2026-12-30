@@ -17,6 +17,8 @@
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <package android:name="org.telegram.messenger" />
+        <!-- To share lyric cards to a story. -->
+        <package android:name="com.instagram.android" />
     </queries>
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
         android:allowBackup="false" android:theme="@style/Bee">

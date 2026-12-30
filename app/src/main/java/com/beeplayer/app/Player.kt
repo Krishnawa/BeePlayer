@@ -43,6 +43,14 @@ object Player {
     var sleepAt by mutableLongStateOf(0L); private set       // elapsedRealtime, 0 when off
     var sleepAfterSong by mutableStateOf(false); private set
     var onChange: () -> Unit = {}
+    /** Songs in the queue that Bee Flow chose. */
+    var flowKeys by mutableStateOf(setOf<String>()); private set
+    private var lead: Song? = null                  // the song the listener chose
+    private val disliked = ArrayDeque<String>()     // picks that were skipped quickly
+    private var avoid = setOf<String>()
+    private var choosing = false
+    private const val AHEAD = 5
+    fun boostDb() = engine?.boostDb() ?: 0f
 
     private const val FADE = 20
     private val sleep = Runnable { sleepAt = 0; if (playing) engine?.fadeOut(FADE) }
@@ -75,7 +83,7 @@ object Player {
     fun init(context: Context) {
         if (::app.isInitialized) return
         app = context.applicationContext
-        Prefs.init(app); Sound.init(app); Network.init(app); Moods.init(app)
+        Prefs.init(app); Keeper.clean(app); Sound.init(app); Network.init(app); Moods.init(app)
         app.getSystemService(AudioManager::class.java).registerAudioDeviceCallback(object : AudioDeviceCallback() {
             private var first = true
             override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
@@ -177,8 +185,11 @@ object Player {
 
     // ---- Playback ----
 
-    fun play(song: Song, list: List<Song>) {
-        queue = list; share()
+    /** [mixed] marks a list with no order of its own, such as all songs. Bee Flow may then choose what follows. */
+    fun play(song: Song, list: List<Song>, mixed: Boolean = false) {
+        queue = if (mixed && Prefs.flow && Prefs.flowNow && repeat == Repeat.Off) listOf(song) else list
+        flowKeys = emptySet(); disliked.clear(); lead = song
+        share()
         if (!requestFocus()) return
         start(song, 0, false)
         startService()
@@ -186,7 +197,15 @@ object Player {
 
     private fun startService() { runCatching { app.startForegroundService(Intent(app, PlaybackService::class.java)) } }
 
-    private fun share() { plan = queue; planRepeat = repeat; planStop = sleepAfterSong }
+    private fun share() { plan = queue; planRepeat = repeat; planStop = sleepAfterSong; keepReady() }
+
+    /** Saves the next network songs on the phone, so that a network problem cannot stop the music. */
+    private fun keepReady() {
+        val i = queue.indexOf(current).takeIf { it >= 0 } ?: return
+        if (current?.onNetwork != true && queue.drop(i + 1).take(Prefs.keepAhead).none { it.onNetwork }) return
+        val next = if (repeat == Repeat.One) emptyList() else queue.drop(i + 1).take(Prefs.keepAhead)
+        Keeper.ahead(app, listOf(queue[i]) + next)
+    }
 
     /** Called on the audio thread. */
     private fun following(song: Song): Song? {
@@ -202,17 +221,28 @@ object Player {
         val mine = ++generation
         time(song)
         current = song; playing = !paused; error = null; resumeAt = fromMs
+        Moods.first(song); keepReady()
         if (stream != null && fromMs == 0L) stream = null
         fun post(block: () -> Unit) { main.post { if (mine == generation) block() } }
         engine = AudioEngine(app, song, fromMs, paused, Sound.pure, { Sound.settings }, Moods::beats, ::following,
             onSong = { s, info -> post {
                 time(s); timedLossless = info.format.lossless
-                current = s; stream = info; extend(); save(); onChange()
+                if (current != s) { current = s; Moods.first(s); keepReady() }
+                stream = info; extend(); save(); onChange()
             } },
             onFaded = { post { playing = false; clock(false); onChange() } },
             onEnd = { problem -> post {
                 engine = null; resumeAt = 0; playing = false; time(null)
                 error = problem
+                // The server went away: carry on with a song that is already on the phone.
+                val at = queue.indexOf(current)
+                val safe = if (problem != null && current?.onNetwork == true && at >= 0)
+                    queue.drop(at + 1).firstOrNull { !it.onNetwork || Keeper.saved(app, it) } else null
+                if (safe != null) {
+                    start(safe, 0, false)
+                    error = "The server is not answering. Playing songs that are saved on this phone."
+                    return@post
+                }
                 if (sleepAfterSong) { sleepAfterSong = false; share() }
                 onChange()
             } })
@@ -248,7 +278,18 @@ object Player {
         if (step < 0 && positionMs > 4000) { seek(0); return }
         val i = queue.indexOf(song) + step
         val next = queue.getOrNull(i) ?: (if (repeat == Repeat.All && queue.isNotEmpty()) queue[Math.floorMod(i, queue.size)] else if (step > 0) queue.firstOrNull() else null) ?: return
+        val passed = step > 0 && song.key in flowKeys && positionMs < minOf(45_000, song.durationMs / 3)
         start(next, 0, !playing)
+        // A quick skip says "not this". Bee Flow chooses the coming songs again.
+        if (passed) { disliked.addLast(song.key); if (disliked.size > 6) disliked.removeFirst(); pickAgain() }
+    }
+
+    /** Lets Bee Flow choose different songs for what comes next. */
+    fun pickAgain() {
+        val i = queue.indexOf(current); if (i < 0) return
+        avoid = queue.drop(i + 1).filter { it.key in flowKeys }.map { it.key }.toSet()
+        queue = queue.filterIndexed { k, s -> k <= i || s.key !in flowKeys }
+        share(); extend()
     }
 
     fun changeMode(pure: Boolean) {
@@ -258,7 +299,7 @@ object Player {
         if (engine != null) restart(true)
     }
 
-    fun nextRepeat() { repeat = Repeat.entries[(repeat.ordinal + 1) % 3]; share() }
+    fun nextRepeat() { repeat = Repeat.entries[(repeat.ordinal + 1) % 3]; share(); extend() }
 
     /** Shuffles what comes after the current song. */
     fun shuffle() {
@@ -275,14 +316,26 @@ object Player {
 
     fun removeFromQueue(song: Song) { if (song != current) { queue = queue - song; share() } }
 
-    /** Bee Flow: near the end of the queue, add a song with a similar feel. */
-    private fun extend() {
+    /** Bee Flow: when the queue is about to end, adds songs that go with it. */
+    fun extend() {
         val song = current ?: return
-        if (!Prefs.flow || repeat != Repeat.Off || queue.isEmpty() || queue.last() != song) return
-        val list = songs; val avoid = queue.takeLast(60).map { it.key }.toSet()
+        val i = queue.indexOf(song)
+        if (!Prefs.flow || repeat != Repeat.Off || i < 0 || choosing) return
+        val missing = AHEAD - (queue.size - 1 - i)
+        if (missing <= 0) return
+        choosing = true
+        val before = queue; val have = before.takeLast(80).mapTo(HashSet()) { it.key }
+        val list = songs.filter { it.key !in avoid }.takeIf { l -> l.count { it.key !in have } >= missing } ?: songs
+        val like = listOfNotNull(song, lead?.takeIf { it != song }, before.getOrNull(i - 1)?.takeIf { it.key !in disliked && it != lead })
+        val bad = disliked.toList()
         thread(name = "bee-flow") {
-            val next = runCatching { Moods.nextLike(song, list, avoid, Store.of(app).habits()) }.getOrNull() ?: return@thread
-            main.post { if (current == song && queue.lastOrNull() == song) { queue = queue + next; share() } }
+            val picks = runCatching { Moods.follow(like, before, list, bad, missing) }.getOrDefault(emptyList())
+            main.post {
+                choosing = false; avoid = emptySet()
+                // The listener may have changed the queue in the meantime.
+                if (queue === before) { if (picks.isNotEmpty()) { flowKeys = flowKeys + picks.map { it.key }; queue = queue + picks; share() } }
+                else extend()
+            }
         }
     }
 

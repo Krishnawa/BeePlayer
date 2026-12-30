@@ -20,11 +20,15 @@ private class LocalSource(context: Context, uri: Uri) : ByteSource {
 }
 
 fun openBytes(context: Context, song: Song): ByteSource =
-    if (song.onNetwork) Network.open(song) else LocalSource(context, Uri.parse(song.uri))
+    if (song.onNetwork) (if (Keeper.saved(context, song)) Keeper.source(context, song) else null) ?: Network.open(song) else LocalSource(context, Uri.parse(song.uri))
 
-/** Opens a song with BeeCore's own decoder when it has one, or with the phone's decoder. */
-fun openPcm(context: Context, song: Song): PcmSource {
-    fun bytes() = openBytes(context, song).let { if (song.onNetwork) PrefetchSource(it) else it }
+/**
+ * Opens a song with BeeCore's own decoder when it has one, or with the phone's decoder.
+ * With [keep], a network song is saved on the phone while it is read.
+ */
+fun openPcm(context: Context, song: Song, keep: Boolean = false): PcmSource {
+    fun bytes() = if (!song.onNetwork) openBytes(context, song) else
+        (if (keep) Keeper.source(context, song) else null) ?: PrefetchSource(openBytes(context, song), ahead = if (keep) 32 else 6)
     val first = bytes()
     val head = try { first.readFully(0, 4) } catch (e: Exception) { first.close(); throw e }
     val magic = String(head, Charsets.ISO_8859_1)

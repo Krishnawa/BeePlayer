@@ -48,10 +48,18 @@ class AudioEngine(
     private val thread = Thread({ run(first) }, "beecore").apply { priority = Thread.MAX_PRIORITY; start() }
 
     fun seek(ms: Long) { seekMs = ms; positionMs = ms }
-    fun stop() { stopped = true; if (Thread.currentThread() != thread) thread.join(1500) }
+    fun stop() {
+        stopped = true
+        if (Thread.currentThread() == thread) return
+        thread.join(400)
+        // Waiting for the network: do not make the listener wait too.
+        if (thread.isAlive) { thread.interrupt(); thread.join(1000) }
+    }
     /** Fades to silence over [seconds], then calls onFaded. */
     fun fadeOut(seconds: Int) { fadeFrames = (output?.rate ?: 48000) * seconds }
     fun live(): LiveFrame? = output?.let { it.analyzer.at(it.head()) }
+    /** What automatic volume adds now, in dB. */
+    fun boostDb() = output?.chain?.boostDb ?: 0f
     fun bitrates(): IntArray = output?.let { it.analyzer.bitrates(it.head()) } ?: IntArray(0)
 
     /** Part of the output that belongs to one song at one speed. */
@@ -230,7 +238,7 @@ class AudioEngine(
             wake.acquire(6 * 60 * 60 * 1000L)
             var song = first
             if (song.onNetwork) wifi.acquire()
-            source = openPcm(context, song)
+            source = openPcm(context, song, true)
             var fresh = true      // the next block starts a new song or a new position
             var speed = 1f
             while (!stopped) {
@@ -239,7 +247,7 @@ class AudioEngine(
                     seekMs = -1
                     // The listener may still be hearing the previous song while the next one decodes.
                     val heard = segments.firstOrNull()?.song ?: song
-                    if (heard !== song) { source?.close(); song = heard; source = openPcm(context, song) }
+                    if (heard !== song) { source?.close(); song = heard; source = openPcm(context, song, true) }
                     source!!.seek(target)
                     output?.flush()
                     output?.analyzer?.newTrack()
@@ -255,7 +263,7 @@ class AudioEngine(
                         if (seekMs >= 0) { output?.close(); output = null; segments.clear(); continue }
                         break
                     }
-                    val ready = coming?.takeIf { it.first == next }?.second ?: opener.submit(Callable { openPcm(context, next) })
+                    val ready = coming?.takeIf { it.first == next }?.second ?: opener.submit(Callable { openPcm(context, next, true) })
                     if (coming?.second !== ready) coming?.second?.let { closeLater(it) }
                     coming = null
                     if (next.onNetwork && !wifi.isHeld) wifi.acquire()
@@ -273,8 +281,8 @@ class AudioEngine(
                 val o = out ?: Output(f.rate, f.bits, f.exact, f.channels).also { output = it }
 
                 // Open the next song early, so a slow network does not cause a gap.
-                if (coming == null && f.durationMs > 0 && f.durationMs - block.positionUs / 1000 < 12_000)
-                    nextAfter(song)?.let { n -> coming = n to opener.submit(Callable { openPcm(context, n) }) }
+                if (coming == null && f.durationMs > 0 && f.durationMs - block.positionUs / 1000 < 20_000)
+                    nextAfter(song)?.let { n -> coming = n to opener.submit(Callable { openPcm(context, n, true) }) }
 
                 var frames = block.frames
                 if (stereo.size < frames * 2) stereo = DoubleArray(frames * 2)
@@ -283,6 +291,7 @@ class AudioEngine(
                 o.analyzer.recording(stereo, frames)
                 val wantSpeed = if (pure) 1f else sound.speed
                 if (fresh || wantSpeed != speed) {
+                    if (fresh) o.chain.newSong()
                     speed = wantSpeed; fresh = false
                     segments.addLast(Segment(o.written, block.positionUs / 1000, speed, song, StreamInfo(f, o.info)))
                 }
@@ -291,7 +300,7 @@ class AudioEngine(
                 if (!pure) {
                     if (speed != 1f) { frames = o.resampler.process(stereo, frames, speed.toDouble()); pcm = o.resampler.output }
                     val beats = sound.lofi?.takeIf { it.beats > 0 }?.let { beatsOf(song) }
-                    if (beats != null) o.drums.process(pcm, frames, block.positionUs / 1e6, speed.toDouble() / o.rate, beats, sound.lofi!!.beats)
+                    if (beats != null) o.drums.process(pcm, frames, block.positionUs / 1e6, speed.toDouble() / o.rate, beats, sound.lofi!!)
                     o.chain.process(pcm, frames, sound, s.tags.replayGainDb ?: 0.0)
                 }
                 if (fadeFrames > 0) {

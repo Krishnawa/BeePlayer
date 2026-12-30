@@ -175,7 +175,138 @@ class EngineTest {
         assertTrue(fast.major > 0 && slow.major < 0)
         val map = MoodMap(mapOf("fast" to fast, "slow" to slow, "fast2" to fast.copy(bpm = 126f)))
         assertEquals(Mood.Melancholy, map.mood("slow"))
-        assertEquals("fast2", map.next("fast", listOf("fast", "slow", "fast2"), emptyMap(), 0) { 0.0 }.first())
+        val fixed = MoodMap(mapOf("fast" to fast, "slow" to slow), corrections = mapOf("slow" to Mood.Happy))
+        assertEquals(Mood.Happy, fixed.mood("slow"))
+        assertEquals("fast2", Picker(map, emptyMap()).order(listOf("slow", "fast2").map { Candidate(it, it, "") }, listOf(Candidate("fast", "a", "")),
+            emptyList(), emptyList(), emptyMap(), emptyMap(), FlowTaste(), 0) { 0.0 }.first().key)
+    }
+
+    @Test fun flowFollowsSoundAndHabits() {
+        val f = Features(100f, -15f, 2000f, .5f, 3f, 0f)
+        val names = (0 until 24).map { "s$it" }
+        // Even songs share one sound and odd songs another.
+        val heard = names.associateWith { n -> val odd = n.drop(1).toInt() % 2
+            Heard(FloatArray(6), ByteArray(64) { ((if (it % 2 == odd) 180 else 20) + (n.hashCode() * (it + 3) and 15)).toByte() }, emptyList()) }
+        val p = Picker(MoodMap(names.associateWith { f }, heard), heard)
+        assertTrue(p.alike("s2", "s4")!! > .7f && p.alike("s2", "s5")!! < 0)
+        val all = names.map { Candidate(it, "artist $it", "") }
+        fun pick(habits: Map<String, Habit> = emptyMap(), unlike: List<String> = emptyList()) =
+            p.order(all.drop(1), all.take(1), unlike, all.take(1), habits, emptyMap(), FlowTaste(surprise = 0f), 1_000_000_000L) { 0.0 }.map { it.key }
+        assertTrue(pick().take(11).all { it.drop(1).toInt() % 2 == 0 })
+        val first = pick().first()
+        assertNotEquals(first, pick(mapOf(first to Habit(3, 0, 999_000_000L))).first())      // just played
+        assertNotEquals(first, pick(mapOf(first to Habit(0, 4, 0L))).first())                 // always skipped
+        // The same artist does not come twice in a row.
+        val twin = all.map { if (it.key == first) it.copy(artist = "artist s0") else it }
+        assertNotEquals(first, p.order(twin.drop(1), twin.take(1), emptyList(), twin.take(1), emptyMap(), emptyMap(), FlowTaste(0f), 0) { 0.0 }.first().key)
+    }
+
+    @Test fun keptSongSurvivesANetworkBreak() {
+        val data = ByteArray(1_000_000) { (it * 31 shr 3).toByte() }
+        val dir = java.nio.file.Files.createTempDirectory("keep").toFile()
+        val up = java.util.concurrent.atomic.AtomicBoolean(true); val opened = java.util.concurrent.atomic.AtomicInteger()
+        fun connect(): ByteSource {
+            if (!up.get()) throw java.io.IOException("no network")
+            opened.incrementAndGet(); val inner = BytesSource(data)
+            return object : ByteSource by inner {
+                override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+                    if (!up.get()) throw java.io.IOException("cut"); Thread.sleep(0, 200_000)
+                    return inner.read(position, buffer, offset, count)
+                }
+            }
+        }
+        val file = java.io.File(dir, "song")
+        val k = KeptSong(file, data.size.toLong(), ::connect, 50_000, 8000); k.use()
+        val s = k.source { k.release() }
+        assertArrayEquals(data.copyOfRange(400_000, 460_000), s.readFully(400_000, 60_000))     // jumped ahead
+        up.set(false)
+        Thread { Thread.sleep(900); up.set(true) }.start()
+        assertArrayEquals(data, s.readFully(0, data.size))
+        assertTrue(k.finish { true }); assertTrue(opened.get() >= 2)
+        Thread.sleep(100); s.close()
+        // The saved copy needs no network at all.
+        val again = KeptSong(file, data.size.toLong(), { throw java.io.IOException("no network") }); again.use()
+        assertArrayEquals(data, again.source { again.release() }.readFully(0, data.size))
+        // Without a network and without a copy, the reader is told, and an interrupt ends the wait.
+        val gone = KeptSong(java.io.File(dir, "other"), 1000, { throw java.io.IOException("no network") }, patience = 300); gone.use()
+        assertEquals("no network", runCatching { gone.source {}.readFully(0, 10) }.exceptionOrNull()?.message)
+        gone.release(); assertFalse(java.io.File(dir, "other.part").exists())
+    }
+
+    private fun tone(rate: Int, seconds: Int, level: Double, hz: Double = 440.0) = DoubleArray(rate * seconds * 2) { sin(2 * PI * hz * (it / 2) / rate) * level }
+    private fun rms(x: DoubleArray, from: Int = x.size / 2) = sqrt((from until x.size).sumOf { x[it] * x[it] } / (x.size - from))
+
+    @Test fun quietSongsGetLouderAndLoudOnesSofter() {
+        for (level in listOf(.03, .1, .3)) {
+            val a = AutoLevel(48000); val x = tone(48000, 12, level)
+            for (i in 0 until x.size / 2048) { val b = x.copyOfRange(i * 2048, i * 2048 + 2048); a.process(b, 1024); b.copyInto(x, i * 2048) }
+            val db = 20 * log10(rms(x, x.size * 3 / 4))
+            if (level == .03) assertEquals(20 * log10(.03 / sqrt(2.0)) + 14, db, .6) else assertEquals(-18.0, db, 1.2)
+        }
+    }
+
+    @Test fun detailLiftsFaintSoundsOnly() {
+        val quiet = tone(48000, 2, .008); val loud = tone(48000, 2, .5); val none = loud.copyOf()
+        val q0 = rms(quiet); Detail(48000).process(quiet, 96000, 1f); assertTrue(20 * log10(rms(quiet) / q0) > 6)
+        val l0 = rms(loud); Detail(48000).process(loud, 96000, 1f); assertEquals(0.0, 20 * log10(rms(loud) / l0), .3)
+        Detail(48000).process(none, 96000, 0f); assertEquals(l0, rms(none), 1e-9)       // the ranges add up again
+    }
+
+    @Test fun spaceOpensTheSoundButKeepsTheCentre() {
+        val r = java.util.Random(3)
+        val x = DoubleArray(48000 * 8) { r.nextGaussian() * .1 }
+        val mono = DoubleArray(x.size) { x[it / 2 * 2] }
+        fun open(y: DoubleArray): Double { var a = 0.0; var b = 0.0; var c = 0.0; for (i in y.size / 2 until y.size step 2) { a += y[i] * y[i + 1]; b += y[i] * y[i]; c += y[i + 1] * y[i + 1] }; return a / sqrt(b * c) }
+        val before = rms(mono); Space(48000).process(mono, mono.size / 2, 1f)
+        assertTrue("${open(mono)}", open(mono) < .96 && open(mono) > .3)
+        val stereo = DoubleArray(x.size) { val m = x[it / 2 * 2]; if (it % 2 == 0) m + x[it / 2 * 2 + 1] * .4 else m - x[it / 2 * 2 + 1] * .4 }
+        val narrow = open(stereo); Space(48000).process(stereo, stereo.size / 2, .6f)
+        println("space $narrow ${open(stereo)}"); assertTrue(open(stereo) < narrow - .12)
+        assertEquals(0.0, 20 * log10(rms(mono) / before), 2.5)
+        val bass = tone(48000, 3, .3, 60.0); Space(48000).process(bass, bass.size / 2, 1f)
+        assertTrue(open(bass) > .995)
+    }
+
+    @Test fun tubeAddsTheRightHarmonics() {
+        fun harmonics(kind: TubeKind): List<Double> {
+            val x = tone(48000, 2, .5, 1000.0); TubeAmp(48000).process(x, 96000, .6f, kind)
+            return (1..3).map { h -> var a = 0.0; var b = 0.0
+                for (i in 48000 until 96000) { val w = 2 * PI * 1000 * h * i / 48000; a += x[2 * i] * sin(w); b += x[2 * i] * cos(w) }; hypot(a, b) / 24000 }
+        }
+        val sweet = harmonics(TubeKind.Sweet); val rich = harmonics(TubeKind.Rich)
+        println("tube $sweet $rich")
+        assertTrue(sweet[1] > sweet[2] && rich[2] > rich[1])
+        assertTrue(sweet[1] / sweet[0] in .005..(.12)); assertTrue(rich[2] / rich[0] in .002..(.12))
+    }
+
+    @Test fun natureSoundsAreHeardAndStaySafe() {
+        for (n in Nature.entries) {
+            val x = DoubleArray(48000 * 2 * 40); val s = NatureSounds(48000)
+            for (i in 0 until 400) { val b = DoubleArray(9600); s.process(b, 4800, mapOf(n to 1f)); b.copyInto(x, i * 9600) }
+            val peak = x.maxOf { abs(it) }; println("$n rms ${"%.3f".format(rms(x))} peak ${"%.2f".format(peak)}")
+            assertTrue("$n", rms(x) > .004 && peak < 1.35 && x.none { it.isNaN() })
+        }
+    }
+
+    @Test fun everyGrooveAndPresetIsValid() {
+        for (g in Groove.entries) listOf(g.kick, g.snare, g.hat, g.extra).forEach { assertEquals("${g.label} $it", 16, it.length) }
+        for ((name, p) in factoryPresets) {
+            val x = tone(44100, 2, .8, 300.0); SoundChain(44100).process(x, 88200, p, 0.0)
+            assertTrue(name, x.none { it.isNaN() } && x.maxOf { abs(it) } <= 1.0 && rms(x) > .05)
+        }
+    }
+
+    @Test fun earHearsTheSameToneAtAnyRate() {
+        for (rate in listOf(16000, 44100, 96000, 192000)) {
+            val got = ArrayList<FloatArray>()
+            val e = EarFeed(rate, 1) { got += it.copyOf() }
+            val x = DoubleArray(rate * 3) { sin(2 * PI * 1000 * it / rate) * .5 }
+            e.add(x, x.size, 1)
+            assertEquals(3, got.size)
+            val y = got[1]; var a = 0.0; var b = 0.0
+            for (i in y.indices) { a += y[i] * sin(2 * PI * 1000 * i / 16000); b += y[i] * cos(2 * PI * 1000 * i / 16000) }
+            assertEquals("$rate", .5, hypot(a, b) * 2 / y.size, .02)
+        }
     }
 
     @Test fun slowedTapeIsLongerAndDeeper() {
@@ -215,7 +346,7 @@ class EngineTest {
         assertEquals(0, index % 2)
 
         val out = DoubleArray(rate * 2)
-        DrumMachine(rate).process(out, rate, beats[4], 1.0 / rate, beats, 1f)
+        DrumMachine(rate).process(out, rate, beats[4], 1.0 / rate, beats, LoFi(beats = 1f))
         assertTrue(out.take(2000).maxOf { abs(it) } > .2)
     }
 

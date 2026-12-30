@@ -36,39 +36,66 @@ val BottomRoom = PaddingValues(bottom = 190.dp)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SongRow(song: Song, list: List<Song>, trailing: String = "") {
+fun SongRow(song: Song, list: List<Song>, trailing: String = "", mixed: Boolean = false, about: String? = null) {
     var menu by remember { mutableStateOf(false) }
+    var mood by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val here = song.key == Player.current?.key
     Box {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(18.dp))
             .background(if (here) MaterialTheme.colorScheme.primary.copy(.14f) else Color.Transparent)
-            .combinedClickable(onLongClick = { menu = true }) { Player.play(song, list) }
+            .combinedClickable(onLongClick = { menu = true }) { Player.play(song, list, mixed) }
             .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Cover(song, Modifier.size(50.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (here) MaterialTheme.colorScheme.primary else LocalContentColor.current)
-                Quiet(song.artist, maxLines = 1)
+                Quiet(about ?: song.artist, maxLines = 1)
             }
-            if (song.onNetwork) Icon(Icons.Rounded.Dns, "On the network", Modifier.size(15.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            if (song.key in Prefs.loved) Icon(Icons.Rounded.Favorite, "Loved", Modifier.padding(end = 6.dp).size(14.dp), MaterialTheme.colorScheme.primary)
+            if (song.onNetwork) {
+                val saved = remember(song, Keeper.version) { Keeper.saved(context, song) }
+                Icon(if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Dns, if (saved) "Saved on this phone" else "On the network", Modifier.size(15.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Quiet(trailing.ifEmpty { song.extension }, Modifier.padding(start = 8.dp), MaterialTheme.typography.labelSmall)
         }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text("Play next") }, { Player.playNext(song); menu = false })
             DropdownMenuItem({ Text("Play similar songs") }, {
                 menu = false
-                val order = Moods.map.next(song.key, Player.songs.map { it.key }, emptyMap(), System.currentTimeMillis()).take(30)
-                val by = Player.songs.associateBy { it.key }
-                Player.play(song, listOf(song) + order.mapNotNull { by[it] })
+                scope.launch { val like = withContext(Dispatchers.Default) { Moods.similar(song, Player.songs) }; Player.play(song, listOf(song) + like) }
             })
+            val loved = song.key in Prefs.loved
+            DropdownMenuItem({ Text(if (loved) "Remove heart" else "Love this song") }, { Prefs.love(song.key, !loved); menu = false })
+            DropdownMenuItem({ Text("Mood: ${Moods.map.mood(song.key)?.label ?: "not known yet"}") }, { menu = false; mood = true })
             DropdownMenuItem({ Text("Hide this song") }, { menu = false; Player.hide(song) })
             Player.folderOf(song)?.let { f ->
                 DropdownMenuItem({ Text("Hide this folder"); }, { menu = false; Player.chooseFolder(f, false) },
                     trailingIcon = { Quiet(f.path.trimEnd('/').substringAfterLast('/').ifEmpty { "Main storage" }, maxLines = 1) })
             }
         }
+        if (mood) MoodDialog(song) { mood = false }
     }
 }
+
+/** Lets the listener correct a mood. */
+@Composable
+fun MoodDialog(song: Song, close: () -> Unit) = AlertDialog(close, title = { Text("What mood is this song?") }, text = {
+    Column {
+        Quiet("${song.title}. Your choice wins over the app's guess.", Modifier.padding(bottom = 8.dp))
+        Mood.entries.forEach { m ->
+            Row(Modifier.fillMaxWidth().clip(CircleShape).clickable { Moods.correct(song, m); close() }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(moodIcon(m), null, Modifier.size(24.dp), MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(start = 14.dp)) { Text(m.label); Quiet(m.hint) }
+                if (Moods.map.mood(song.key) == m) Icon(Icons.Rounded.Check, "Now")
+            }
+        }
+    }
+}, confirmButton = { TextButton(close) { Text("Close") } },
+    dismissButton = if (Moods.corrected(song) == null) null else ({ TextButton({ Moods.correct(song, null); close() }) { Text("Let the app decide") } }))
+
+fun moodIcon(m: Mood) = when (m) { Mood.Happy -> Icons.Rounded.WbSunny; Mood.Energetic -> Icons.Rounded.Bolt; Mood.Calm -> Icons.Rounded.Spa; Mood.Melancholy -> Icons.Rounded.WaterDrop }
 
 @Composable
 fun Home(openStats: () -> Unit) {
@@ -83,7 +110,7 @@ fun Home(openStats: () -> Unit) {
     }
     val suggested = remember(plays, Moods.measured) { Moods.suggestion(plays) }
     fun playMood(m: Mood) = scope.launch {
-        val list = withContext(Dispatchers.Default) { Moods.playlist(m, songs, Store.of(context).habits()) }
+        val list = withContext(Dispatchers.Default) { Moods.playlist(m, songs) }
         if (list.isNotEmpty()) Player.play(list.first(), list)
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = BottomRoom) {
@@ -91,13 +118,13 @@ fun Home(openStats: () -> Unit) {
         item { SearchField(query) { query = it } }
         if (query.isNotBlank()) {
             item { Section(if (hits.size == 1) "1 result" else "${hits.size} results") }
-            items(hits, key = { it.key }) { SongRow(it, hits) }
+            items(hits, key = { it.key }) { SongRow(it, hits, mixed = true) }
         } else {
             item {
                 Section("Play a mood")
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(listOf(suggested) + (Mood.entries - suggested)) { m ->
-                        val count = remember(songs, Moods.measured) { songs.count { Moods.map.mood(it.key) == m } }
+                    items(listOf(suggested) + (Mood.entries - suggested), key = { it.name }) { m ->
+                        val count = remember(songs, Moods.map, m) { songs.count { Moods.map.mood(it.key) == m } }
                         MoodCard(m, count, m == suggested) { playMood(m) }
                     }
                 }
@@ -128,7 +155,7 @@ fun Home(openStats: () -> Unit) {
                     Quiet("Copy songs to this phone, or add a folder from your server in the Network tab.", Modifier.padding(top = 4.dp))
                 }
             }
-            items(recent, key = { it.key }) { SongRow(it, recent) }
+            items(recent, key = { it.key }) { SongRow(it, recent, mixed = true) }
         }
     }
 }
@@ -143,9 +170,8 @@ private fun SearchField(query: String, change: (String) -> Unit) =
 
 @Composable
 private fun MoodCard(m: Mood, count: Int, now: Boolean, click: () -> Unit) {
-    val icon = when (m) { Mood.Happy -> Icons.Rounded.WbSunny; Mood.Energetic -> Icons.Rounded.Bolt; Mood.Calm -> Icons.Rounded.Spa; Mood.Melancholy -> Icons.Rounded.WaterDrop }
-    Column(Modifier.width(158.dp).glass().clickable(enabled = count > 0, onClick = click).padding(16.dp)) {
-        Icon(icon, null, Modifier.size(28.dp), MaterialTheme.colorScheme.primary)
+    Column(Modifier.width(158.dp).bouncy { if (count > 0) click() }.glass().padding(16.dp)) {
+        Icon(moodIcon(m), null, Modifier.size(28.dp), MaterialTheme.colorScheme.primary)
         Text(m.label, Modifier.padding(top = 18.dp), style = MaterialTheme.typography.titleMedium)
         Quiet(if (now) "Suggested for now" else m.hint, maxLines = 1)
         Quiet(songCount(count))
@@ -188,7 +214,7 @@ fun Library(state: LibraryState) {
                             SortBy.Length -> clock(s.durationMs)
                             SortBy.Quality -> "${s.extension} ${s.kbps} kbps"
                             else -> ""
-                        })
+                        }, mixed = true)
                     }
                 }
             }

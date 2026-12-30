@@ -57,12 +57,16 @@ object CarLibrary {
     private fun play(id: String, title: String, about: String) =
         MediaItem(MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(about).build(), MediaItem.FLAG_PLAYABLE)
 
+    private fun playMood(m: Mood) = kotlin.concurrent.thread {
+        val list = Moods.playlist(m, Player.songs)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { start(list) }
+    }
     private fun start(list: List<Song>) { list.firstOrNull()?.let { Player.play(it, list) } }
 
     fun play(id: String) {
         when (id.substringBefore(CUT)) {
             "shuffle" -> start(Player.songs.shuffled())
-            "mood" -> Mood.entries.firstOrNull { it.name == id.substringAfter(CUT) }?.let { start(Moods.playlist(it, Player.songs, emptyMap())) }
+            "mood" -> Mood.entries.firstOrNull { it.name == id.substringAfter(CUT) }?.let { playMood(it) }
             "song" -> {
                 val key = id.substringAfterLast(CUT)
                 val list = songs(id.substringAfter(CUT).substringBeforeLast(CUT))
@@ -79,6 +83,6 @@ object CarLibrary {
         val all = Player.songs
         val hits = all.filter { it.title.equals(q, true) }.ifEmpty { all.filter { it.artist.contains(q, true) } }
             .ifEmpty { all.filter { it.album.contains(q, true) } }.ifEmpty { all.filter { it.title.contains(q, true) } }
-        if (hits.isNotEmpty()) start(hits) else if (mood != null) start(Moods.playlist(mood, all, emptyMap()))
+        if (hits.isNotEmpty()) start(hits) else if (mood != null) playMood(mood)
     }
 }

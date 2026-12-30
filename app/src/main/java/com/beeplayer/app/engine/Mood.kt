@@ -169,7 +169,7 @@ class FeatureExtractor(rate: Int) {
 data class Habit(val plays: Int, val skips: Int, val lastPlayed: Long)
 
 /** Places songs on an energy/positivity map and picks what to play next. */
-class MoodMap(features: Map<String, Features>) {
+class MoodMap(features: Map<String, Features>, heard: Map<String, Heard> = emptyMap(), corrections: Map<String, Mood> = emptyMap()) {
     /** Each song's place: x = positivity, y = energy, both 0..1. */
     val places: Map<String, Pair<Float, Float>>
 
@@ -185,30 +185,34 @@ class MoodMap(features: Map<String, Features>) {
         val bright = ranks({ it.brightness }, 700f, 3500f)
         val busy = ranks({ it.onsets }, 1f, 6f)
         val fast = ranks({ it.bpm }, 65f, 150f)
-        places = features.mapValues { (k, f) ->
+        // BeeEar's opinion, as the ratio between lively and gentle, and between bright and dark.
+        fun lean(up: FloatArray, down: FloatArray): Map<String, Float> {
+            val raw = heard.filterKeys { it in features }.mapValues { (_, h) ->
+                var a = .002; var b = .002
+                for (i in 0 until 6) { a += h.moods[i] * up[i]; b += h.moods[i] * down[i] }
+                ln(a / b).toFloat()
+            }
+            if (raw.size < 12) return raw.mapValues { (it.value / 6 + .5f).coerceIn(0f, 1f) }
+            val sorted = raw.entries.sortedBy { it.value }
+            return sorted.withIndex().associate { (i, e) -> e.key to (i / (sorted.size - 1f)) * .6f + (e.value / 6 + .5f).coerceIn(0f, 1f) * .4f }
+        }
+        //                          happy sad tender exciting angry scary
+        val lively = lean(floatArrayOf(.6f, 0f, 0f, 2f, 2f, .3f), floatArrayOf(0f, .5f, .5f, 0f, 0f, 0f))
+        val glad = lean(floatArrayOf(2f, 0f, .5f, 1f, 0f, 0f), floatArrayOf(0f, 1f, 0f, 0f, 1f, 1f))
+        val measured = features.mapValues { (k, f) ->
             val energy = loud[k]!! * .4f + busy[k]!! * .25f + bright[k]!! * .15f + fast[k]!! * .2f
             val positive = (f.major + 1) / 2 * .5f + fast[k]!! * .2f + bright[k]!! * .15f + f.beat.coerceIn(0f, 1f) * .15f
-            positive.coerceIn(0f, 1f) to energy.coerceIn(0f, 1f)
+            val y = lively[k]?.let { energy * .5f + it * .5f } ?: energy
+            val x = glad[k]?.let { positive * .35f + it * .65f } ?: positive
+            x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
+        }
+        // The listener has the last word.
+        places = measured + corrections.filterKeys { it in measured }.mapValues { (_, m) ->
+            when (m) { Mood.Happy -> .75f to .7f; Mood.Energetic -> .3f to .8f; Mood.Calm -> .7f to .25f; Mood.Melancholy -> .25f to .25f }
         }
     }
 
     fun mood(key: String): Mood? = places[key]?.let { (x, y) ->
         if (y >= .5f) { if (x >= .5f) Mood.Happy else Mood.Energetic } else { if (x >= .5f) Mood.Calm else Mood.Melancholy }
-    }
-
-    /** Orders [candidates] by how well they follow [after]: similar feel, liked, and not just played. */
-    fun next(after: String?, candidates: Collection<String>, habits: Map<String, Habit>, now: Long,
-             jitter: () -> Double = { Math.random() }): List<String> {
-        val here = after?.let { places[it] }
-        return candidates.filter { it != after }.sortedByDescending { k ->
-            val there = places[k]
-            val near = if (here != null && there != null)
-                1 - hypot(here.first - there.first, here.second - there.second).toDouble() else .5
-            val h = habits[k]
-            val liked = if (h == null) .5 else (h.plays + 1.0) / (h.plays + h.skips + 2.0)
-            val hours = if (h == null || h.lastPlayed == 0L) 1e3 else (now - h.lastPlayed) / 3.6e6
-            val fresh = 1 - exp(-hours / 8)
-            near * 2 + liked * .8 + fresh * .9 + jitter() * .25
-        }
     }
 }

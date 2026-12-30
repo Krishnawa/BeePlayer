@@ -45,6 +45,38 @@ object Prefs {
     fun folderChoice(folder: String): Boolean? = if (ui.contains("folder:$folder")) ui.getBoolean("folder:$folder", true) else null
     fun chooseFolder(folder: String, on: Boolean) = ui.edit().putBoolean("folder:$folder", on).apply()
 
+    /** Songs marked with a heart. */
+    private val lovedState by lazy { androidx.compose.runtime.mutableStateOf(ui.getStringSet("loved", null)?.toSet() ?: emptySet()) }
+    val loved: Set<String> get() = lovedState.value
+    fun love(key: String, on: Boolean) {
+        lovedState.value = if (on) loved + key else loved - key
+        ui.edit().putStringSet("loved", loved).apply()
+    }
+
+    /** Bee Flow picks right after a song from a mixed list, not only when the list ends. */
+    var flowNow by flag("flowNow", true)
+    var flowSurprise by number("flowSurprise", .25f)
+    var flowFavourites by number("flowFavourites", .5f)
+    var flowSpread by flag("flowSpread", true)
+    var flowRest by whole("flowRest", 3)
+    var keepAhead by whole("keepAhead", 3)
+    var keepMb by whole("keepMb", 2000)
+    var accent by whole("accent", 0)
+    var vinyl by flag("vinyl", false)
+    var haptics by flag("haptics", true)
+
+    private fun number(name: String, default: Float) = object : kotlin.properties.ReadWriteProperty<Any?, Float> {
+        val state by lazy { androidx.compose.runtime.mutableStateOf(ui.getFloat(name, default)) }
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Float) { state.value = value; ui.edit().putFloat(name, value).apply() }
+    }
+
+    private fun whole(name: String, default: Int) = object : kotlin.properties.ReadWriteProperty<Any?, Int> {
+        val state by lazy { androidx.compose.runtime.mutableStateOf(ui.getInt(name, default)) }
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = state.value
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Int) { state.value = value; ui.edit().putInt(name, value).apply() }
+    }
+
     private fun flag(name: String, default: Boolean) = object : kotlin.properties.ReadWriteProperty<Any?, Boolean> {
         val state by lazy { androidx.compose.runtime.mutableStateOf(ui.getBoolean(name, default)) }
         override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = state.value

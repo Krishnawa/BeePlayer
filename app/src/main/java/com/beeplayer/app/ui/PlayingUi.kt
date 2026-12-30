@@ -1,6 +1,7 @@
 package com.beeplayer.app.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -75,6 +76,7 @@ fun NowPlaying(close: () -> Unit, open: (Overlay) -> Unit) {
     var drag by remember { mutableStateOf<Float?>(null) }
     var menu by remember { mutableStateOf(false) }
     var sleep by remember { mutableStateOf(false) }
+    var fixMood by remember { mutableStateOf(false) }
     val accent = MaterialTheme.colorScheme.primary
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val pickCover = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) Covers.choose(context, song, it) }
@@ -104,24 +106,30 @@ fun NowPlaying(close: () -> Unit, open: (Overlay) -> Unit) {
                 Text(song.title, Modifier.basicMarquee(), style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                 Quiet("${song.artist}  ·  ${song.album}", style = MaterialTheme.typography.bodyLarge, maxLines = 1)
             }
+            val loved = song.key in Prefs.loved
+            val beat by animateFloatAsState(if (loved) 1f else .86f, spring(dampingRatio = .35f, stiffness = 500f), label = "heart")
+            Box(Modifier.size(48.dp).bouncy { Prefs.love(song.key, !loved) }.scale(beat), Alignment.Center) {
+                Icon(if (loved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (loved) "Remove heart" else "Love this song", Modifier.size(30.dp), if (loved) accent else quiet)
+            }
+        }
+        val mood = Moods.map.mood(song.key)
+        val tags = remember(song.key, Moods.measured) { Moods.tags(song) }
+        if (mood != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+            Tag(mood.label, moodIcon(mood)) { fixMood = true }
+            tags.forEach { Tag(it) }
         }
         QualityStrip(Modifier.padding(top = 12.dp)) { open(Overlay.Quality) }
 
         val length = (Player.stream?.format?.durationMs?.takeIf { it > 0 } ?: song.durationMs).coerceAtLeast(1)
-        Slider(drag ?: (position.toFloat() / length).coerceIn(0f, 1f), { drag = it }, Modifier.padding(top = 4.dp),
-            onValueChangeFinished = { drag?.let { Player.seek((it * length).toLong()) }; drag = null })
+        WaveBar(drag ?: (position.toFloat() / length).coerceIn(0f, 1f), Player.playing, Modifier.padding(top = 4.dp), { drag = it }) { drag?.let { Player.seek((it * length).toLong()) }; drag = null }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Quiet(clock(drag?.let { (it * length).toLong() } ?: position)); Quiet(clock(length))
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            IconButton({ Player.shuffle() }) { Icon(Icons.Rounded.Shuffle, "Shuffle upcoming songs", tint = quiet) }
-            IconButton({ Player.skip(-1) }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(42.dp)) }
-            Box(Modifier.size(76.dp).clip(CircleShape).background(Brush.linearGradient(listOf(accent, accent.copy(alpha = .75f)))).clickable { Player.toggle() }, Alignment.Center) {
-                AnimatedContent(Player.playing, label = "play") {
-                    Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (it) "Pause" else "Play", Modifier.size(44.dp), MaterialTheme.colorScheme.onPrimary)
-                }
-            }
-            IconButton({ Player.skip(1) }, Modifier.size(56.dp)) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(42.dp)) }
+            Tap(Icons.Rounded.Shuffle, "Shuffle upcoming songs", tint = quiet) { Player.shuffle() }
+            Tap(Icons.Rounded.SkipPrevious, "Previous", 42) { Player.skip(-1) }
+            PlayButton(78.dp)
+            Tap(Icons.Rounded.SkipNext, "Next", 42) { Player.skip(1) }
             IconButton({ Player.nextRepeat() }) {
                 Icon(if (Player.repeat == Repeat.One) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                     when (Player.repeat) { Repeat.Off -> "Repeat off"; Repeat.All -> "Repeat queue"; Repeat.One -> "Repeat song" },
@@ -129,15 +137,46 @@ fun NowPlaying(close: () -> Unit, open: (Overlay) -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp).glass(CircleShape).padding(horizontal = 8.dp, vertical = 2.dp), Arrangement.SpaceEvenly) {
-            IconButton({ open(Overlay.Lyrics) }) { Icon(Icons.Rounded.Lyrics, "Lyrics") }
-            IconButton({ open(Overlay.Sound) }) { Icon(Icons.Rounded.Tune, "Sound") }
-            IconButton({ open(Overlay.Quality) }) { Icon(Icons.Rounded.GraphicEq, "Quality") }
-            IconButton({ sleep = true }) { Icon(Icons.Rounded.Bedtime, "Sleep timer", tint = if (Player.sleepAt > 0 || Player.sleepAfterSong) accent else LocalContentColor.current) }
-            IconButton({ open(Overlay.Queue) }) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue") }
+            Tap(Icons.Rounded.Lyrics, "Lyrics", 24) { open(Overlay.Lyrics) }
+            Tap(Icons.Rounded.Tune, "Sound", 24) { open(Overlay.Sound) }
+            Tap(Icons.Rounded.GraphicEq, "Quality", 24) { open(Overlay.Quality) }
+            Tap(Icons.Rounded.Bedtime, "Sleep timer", 24, if (Player.sleepAt > 0 || Player.sleepAfterSong) accent else LocalContentColor.current) { sleep = true }
+            Tap(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", 24) { open(Overlay.Queue) }
         }
     }
     if (sleep) SleepDialog { sleep = false }
+    if (fixMood) MoodDialog(song) { fixMood = false }
 }
+
+@Composable
+private fun Tag(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, click: (() -> Unit)? = null) =
+    Row((if (click != null) Modifier.bouncy(click = click) else Modifier).clip(CircleShape).background(LocalContentColor.current.copy(.09f)).padding(horizontal = 11.dp, vertical = 6.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, null, Modifier.size(14.dp), MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+
+/** A play button that turns from a circle into a soft square, with a glow that follows the loudness. */
+@Composable
+fun PlayButton(size: androidx.compose.ui.unit.Dp) {
+    val accent = MaterialTheme.colorScheme.primary
+    val playing = Player.playing
+    val corner by animateFloatAsState(if (playing) .34f else .5f, spring(dampingRatio = .5f, stiffness = 300f), label = "shape")
+    val live = rememberLive()
+    val loud by animateFloatAsState(live?.let { ((maxOf(it.rmsL, it.rmsR) + 36) / 30).coerceIn(0f, 1f) } ?: 0f, tween(90), label = "glow")
+    val shape = RoundedCornerShape(size * corner)
+    Box(Modifier.size(size).bouncy { Player.toggle() }, Alignment.Center) {
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 1f + loud * .22f; scaleY = scaleX; alpha = .35f * loud }.clip(shape).background(accent))
+        Box(Modifier.fillMaxSize().clip(shape).background(Brush.linearGradient(listOf(accent, accent.copy(alpha = .8f)))), Alignment.Center) {
+            AnimatedContent(playing, label = "play", transitionSpec = { (fadeIn(tween(160)) + androidx.compose.animation.scaleIn(initialScale = .5f)) togetherWith fadeOut(tween(100)) }) {
+                Icon(if (it) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (it) "Pause" else "Play", Modifier.size(size * .56f), MaterialTheme.colorScheme.onPrimary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tap(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, size: Int = 26, tint: Color = LocalContentColor.current, click: () -> Unit) =
+    Box(Modifier.size((size + 22).dp).bouncy(click = click), Alignment.Center) { Icon(icon, label, Modifier.size(size.dp), tint) }
 
 @Composable
 fun ModeSwitch() = Row(Modifier.glass(CircleShape).padding(3.dp)) {
@@ -378,13 +417,17 @@ fun QueueScreen(close: () -> Unit) {
     val state = rememberLazyListState(maxOf(0, queue.indexOf(Player.current)))
     Column {
         Header("Queue", close)
-        Row(Modifier.padding(horizontal = 24.dp)) {
-            SwitchRow("Bee Flow", "Keeps playing songs with a similar mood when the queue ends", Prefs.flow) { Prefs.flow = it }
+        Column(Modifier.padding(horizontal = 24.dp)) {
+            SwitchRow("Bee Flow", "Adds songs that go well with the one you play", Prefs.flow) { Prefs.flow = it; if (it) Player.extend() }
+            if (Prefs.flow && queue.any { it.key in Player.flowKeys }) Pill("Pick others", icon = Icons.Rounded.AutoAwesome) { Player.pickAgain() }
+            Spacer(Modifier.height(8.dp))
         }
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 30.dp)) {
             itemsIndexed(queue) { _, song ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { SongRow(song, queue, clock(song.durationMs)) }
+                    Box(Modifier.weight(1f)) {
+                        SongRow(song, queue, clock(song.durationMs), about = if (song.key in Player.flowKeys) "${song.artist}  ·  ${Moods.reason(Player.current?.takeIf { it != song }, song)}" else null)
+                    }
                     if (song != Player.current) IconButton({ Player.removeFromQueue(song) }) {
                         Icon(Icons.Rounded.Close, "Remove", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     } else Spacer(Modifier.width(48.dp))
@@ -414,7 +457,9 @@ private fun SleepDialog(close: () -> Unit) {
 
 @Composable
 fun LyricsScreen(close: () -> Unit) {
-    val song = Player.current ?: return
+    // Stays on one song while lines are being chosen, even when the next song starts.
+    var held by remember { mutableStateOf<Song?>(null) }
+    val song = held ?: Player.current ?: return
     val context = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
     var lyrics by remember(song.key) { mutableStateOf<Lyrics?>(null) }
@@ -453,9 +498,13 @@ fun LyricsScreen(close: () -> Unit) {
         }
     }
     val position = rememberPosition(100) + offset
-    val active = if (found?.synced == true) found.lines.indexOfLast { it.timeMs <= position } else -1
+    val active = if (found?.synced == true && song == Player.current) found.lines.indexOfLast { it.timeMs <= position } else -1
     val list = rememberLazyListState()
-    LaunchedEffect(active) { if (active >= 0 && !list.isScrollInProgress) list.animateScrollToItem(active, -list.layoutInfo.viewportSize.height / 3) }
+    val chosen = remember(song.key, version) { mutableStateListOf<Int>() }
+    var share by remember(song.key) { mutableStateOf<List<CardLine>?>(null) }
+    BackHandler(chosen.isNotEmpty()) { chosen.clear() }
+    LaunchedEffect(chosen.isEmpty(), share == null) { held = if (chosen.isNotEmpty() || share != null) song else null }
+    LaunchedEffect(active) { if (chosen.isEmpty() && active >= 0 && !list.isScrollInProgress) list.animateScrollToItem(active, -list.layoutInfo.viewportSize.height / 3) }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -465,6 +514,10 @@ fun LyricsScreen(close: () -> Unit) {
                 Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 Quiet(translating.ifEmpty { found?.let { "${it.from}${if (it.synced) "" else ", not timed"}" } ?: song.artist }, maxLines = 2)
             }
+            if (found != null) { GlassButton(Icons.Rounded.IosShare, "Share lyrics") {
+                // Starts with the line that is sung now.
+                if (chosen.isEmpty()) chosen += (if (active >= 0 && found.lines[active].text.isNotBlank()) active else found.lines.indexOfFirst { it.text.isNotBlank() }).coerceAtLeast(0)
+            }; Spacer(Modifier.width(8.dp)) }
             GlassButton(Icons.Rounded.Tune, "Lyrics options") { options = true }
         }
         if (found == null) Column(Modifier.weight(1f).fillMaxWidth().padding(28.dp), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -480,12 +533,31 @@ fun LyricsScreen(close: () -> Unit) {
                 val latin = letters?.getOrNull(i)?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
                 // English letters lead, so anyone can sing along. Malayalam stays first in Malayalam.
                 val lead = latin != null && found.script != Script.Malayalam
-                LyricLine(if (lead) latin!! else line.text, if (lead) line.text else latin, meanings[i], if (active < 0 && !found.synced) 0 else abs(i - active)) { if (found.synced) Player.seek(line.timeMs - offset) }
+                fun choose() {
+                    if (line.text.isBlank()) return
+                    if (i in chosen) chosen.remove(i) else if (chosen.size < 5) chosen += i
+                    else android.widget.Toast.makeText(context, "A card holds up to 5 lines", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                LyricLine(if (lead) latin!! else line.text, if (lead) line.text else latin, meanings[i], if (chosen.isNotEmpty() || active < 0 && !found.synced) 0 else abs(i - active), i in chosen, { choose() }) {
+                    if (chosen.isNotEmpty()) choose() else if (found.synced) Player.seek(line.timeMs - offset)
+                }
             }
         }
+        if (found != null && chosen.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).glass(CircleShape).padding(8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Quiet(if (chosen.size == 1) "1 line. Tap more to add them" else "${chosen.size} lines", Modifier.weight(1f).padding(start = 10.dp))
+            Pill("Cancel") { chosen.clear() }
+            Pill("Make card", true, Icons.Rounded.IosShare) {
+                share = chosen.sorted().map { i ->
+                    val latin = letters?.getOrNull(i)?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
+                    val lead = latin != null && found.script != Script.Malayalam
+                    CardLine(if (lead) latin!! else found.lines[i].text, if (lead) found.lines[i].text else latin, meanings[i])
+                }
+            }
+        }
+        share?.let { ShareCard(song, it) { share = null; chosen.clear() } }
         Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.Center, Alignment.CenterVertically) {
             IconButton({ Player.skip(-1) }) { Icon(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(32.dp)) }
-            GlassButton(if (Player.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (Player.playing) "Pause" else "Play", 60.dp) { Player.toggle() }
+            PlayButton(60.dp)
             IconButton({ Player.skip(1) }) { Icon(Icons.Rounded.SkipNext, "Next", Modifier.size(32.dp)) }
         }
     }
@@ -506,14 +578,16 @@ fun LyricsScreen(close: () -> Unit) {
     }, confirmButton = { TextButton({ options = false }) { Text("Done") } })
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LyricLine(text: String, second: String?, meaning: String?, away: Int, click: () -> Unit) {
+private fun LyricLine(text: String, second: String?, meaning: String?, away: Int, chosen: Boolean, long: () -> Unit, click: () -> Unit) {
     val here = away == 0
     val fade by animateFloatAsState(when { here -> 1f; away == 1 -> .55f; away <= 3 -> .38f; else -> .25f }, tween(400), label = "fade")
     val grow by animateFloatAsState(if (here) 1f else .92f, spring(stiffness = 200f), label = "grow")
     val soft by animateDpAsState(if (away <= 1) 0.dp else minOf(away, 4).dp * .6f, tween(400), label = "blur")
-    Column(Modifier.fillMaxWidth().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = click)
-        .padding(horizontal = 26.dp, vertical = 11.dp).graphicsLayer { alpha = fade; scaleX = grow; scaleY = grow; transformOrigin = TransformOrigin(0f, .5f) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(20.dp)).background(if (chosen) MaterialTheme.colorScheme.primary.copy(.22f) else Color.Transparent)
+        .combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onLongClick = long, onClick = click)
+        .padding(horizontal = 18.dp, vertical = 11.dp).graphicsLayer { alpha = fade; scaleX = grow; scaleY = grow; transformOrigin = TransformOrigin(0f, .5f) }
         .then(if (soft > .1.dp) Modifier.blur(soft, BlurredEdgeTreatment.Unbounded) else Modifier)) {
         Text(text.ifEmpty { "♪" }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         if (!second.isNullOrBlank()) Text(second, Modifier.padding(top = 3.dp), MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)

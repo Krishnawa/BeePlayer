@@ -6,7 +6,7 @@ a=list(map(int,re.findall(r"\d+",ns[-1].get("bounds")))); sh("shell","input","ta
 say("now playing"); shot("playing")
 tap("Quality",wait=6); say("quality"); shot("quality"); sh("shell","input","swipe","500","1900","500","500","300"); time.sleep(3); shot("quality2"); back()
 tap("Lyrics",wait=5); say("lyrics"); shot("lyrics"); time.sleep(25); say("lyrics later"); shot("lyrics2"); back()
-tap("Sound"); shot("sound-pure"); tap("BeeRich"); tap("Bloom"); say("sound"); shot("sound"); sh("shell","input","swipe","1000","560","100","560","300"); time.sleep(1); tap("Bedroom")
+tap("Sound"); shot("sound-pure"); tap("BeeRich"); tap("Bloom"); say("sound"); shot("sound"); sh("shell","input","swipe","1000","370","100","370","300"); time.sleep(1); tap("Bedroom")
 sh("shell","input","swipe","300","2000","300","500","300"); sh("shell","input","swipe","300","2000","300","500","300"); time.sleep(1); shot("lofi"); back()
 tap("Play",wait=6); say("lofi playing"); shot("lofi-playing"); tap("Sleep timer"); shot("sleep"); tap("Cancel")
 tap("Next",wait=5); say("after next"); shot("next"); back()

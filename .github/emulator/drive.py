@@ -29,7 +29,7 @@ def shot(name):
 def say(n): print("##",n,texts(),flush=True)
 def back(): sh("shell","input","keyevent","4"); time.sleep(1.2)
 def typ(field,text): tap(field,False,.6); sh("shell","input","text",text); time.sleep(.5)
-sh("shell","svc","wifi","enable")
+sh("shell","settings","put","global","hide_error_dialogs","1"); sh("shell","mkdir","-p","/sdcard/Music"); time.sleep(15); tap("Wait",tries=1) if find("Wait") else None
 for f in ["honey.flac","second.flac","tumhiho.flac","calm.mp3","dolby.eac3"]: sh("push","/tmp/phone/"+f,"/sdcard/Music/"+f)
 sh("push","/tmp/phone/anim.gif","/sdcard/Download/anim.gif")
 sh("shell","content","call","--uri","content://media/","--method","scan_volume","--arg","external_primary"); time.sleep(5)

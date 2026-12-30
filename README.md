@@ -3,13 +3,13 @@
 A hi-res music player for Android 12 and newer, with its own sound engine, BeeCore.
 
 ## What it does
-- **BeePure** plays songs untouched. With a USB DAC on Android 14 or newer it asks Android for bit-perfect output, if the phone's maker supports it. **BeeRich** adds a 10-band parametric equalizer, bass, treble, warmth, stereo width, crossfeed, live lo-fi with beats, and a limiter, all in 64-bit at the song's own sample rate.
+- **BeePure** plays songs untouched. With a USB DAC on Android 14 or newer it asks Android for bit-perfect output, if the phone's maker supports it. **BeeRich** adds a 10-band parametric equalizer, bass, treble, warmth, stereo width, crossfeed, a tube amplifier, live lo-fi with 8 drum patterns, nature sounds and noise, 3D sound, automatic volume and a limiter, all in 64-bit at the song's own sample rate.
 - **Live quality** shows bitrate, sample rate, the bits really in use, frequencies, levels, clipping and the path to your ears.
 - **Formats:** FLAC, WAV and DSD (.dsf, uncompressed .dff) with BeeCore's own decoders. MP3, AAC, Opus, Vorbis, ALAC, AC-3 and E-AC-3 use the phone's decoders, and not every phone has the last three.
-- **Network folders** play from a Windows, NAS or Linux share (SMB 2 or 3).
+- **Network folders** play from a Windows, NAS or Linux share (SMB 2 or 3). The current and next songs are saved on the phone, so a dropped network does not stop the music.
 - **Lyrics** come from your .lrc file, the song, or LRCLIB. Malayalam stays in Malayalam. Other Indian languages show large English letters first, then the original words, then the English meaning.
-- **Moods, stats and Bee Flow** learn from your library and your listening, on the phone.
-
+- **Moods, stats and Bee Flow** learn from your library and your listening. BeeEar, an AI model (YAMNet by Google, Apache 2.0), listens to the songs on the phone. Nothing is uploaded.
+- **Lyric cards** turn chosen lines into a picture for a WhatsApp status or an Instagram story.
 - **Phone folders:** WhatsApp and Telegram audio, voice notes, recordings and ringtones stay out of the library. Choose folders yourself in Settings, or hold a song to hide it or its folder.
 - **Android Auto** shows moods, recent songs, albums and artists, and takes voice requests.
 - **Floating bar** keeps big, glove-friendly play, next and volume buttons on top of other apps, such as Google Maps. Turn it on in Settings. If Android 15 blocks the permission, open the phone's app info for BeePlayer, tap the three dots and choose **Allow restricted settings**.

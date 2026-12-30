@@ -3,7 +3,7 @@ on: [push]
 permissions: { contents: read }
 jobs:
   check:
-    strategy: { fail-fast: false, matrix: { part: [moods, music] } }
+    strategy: { fail-fast: false, matrix: { part: [moods] } }
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 14

@@ -143,7 +143,7 @@ private fun MoodCard(m: Mood, count: Int, now: Boolean, click: () -> Unit) {
         Icon(icon, null, Modifier.size(28.dp), MaterialTheme.colorScheme.primary)
         Text(m.label, Modifier.padding(top = 18.dp), style = MaterialTheme.typography.titleMedium)
         Quiet(if (now) "Suggested for now" else m.hint, maxLines = 1)
-        Quiet(if (count == 1) "1 song" else "$count songs")
+        Quiet(songCount(count))
     }
 }
 
@@ -206,7 +206,7 @@ fun Library(state: LibraryState) {
                         Column(Modifier.clip(RoundedCornerShape(24.dp)).clickable { state.group = name }.padding(8.dp)) {
                             Cover(list.first(), Modifier.fillMaxWidth().aspectRatio(1f).then(if (state.section == 2) Modifier.clip(CircleShape) else Modifier), 22.dp)
                             Text(name.substringAfterLast('/'), Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Quiet(if (state.section == 1) list.first().artist else if (list.size == 1) "1 song" else "${list.size} songs", maxLines = 1)
+                            Quiet(if (state.section == 1) list.first().artist else songCount(list.size), maxLines = 1)
                         }
                     }
                 }
@@ -221,7 +221,7 @@ private fun PlayAll(list: List<Song>) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Pill("Play", true, Icons.Rounded.PlayArrow) { Player.play(list.first(), list) }
         Pill("Shuffle", false, Icons.Rounded.Shuffle) { val s = list.shuffled(); Player.play(s.first(), s) }
-        Quiet(if (list.size == 1) "1 song" else "${list.size} songs", Modifier.padding(start = 4.dp))
+        Quiet(songCount(list.size), Modifier.padding(start = 4.dp))
     }
 }
 
@@ -253,7 +253,7 @@ fun NetworkScreen() {
                         Icon(Icons.Rounded.FolderShared, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                             Text(f.name, style = MaterialTheme.typography.titleMedium)
-                            Quiet("${f.host}  ·  ${list.count { it.uri.startsWith(f.url) }} songs")
+                            Quiet("${f.host}  ·  ${songCount(list.count { it.uri.startsWith(f.url) })}")
                         }
                         IconButton({ Network.scan(listOf(f)) }, enabled = !Network.scanning) { Icon(Icons.Rounded.Refresh, "Scan again") }
                         IconButton({ Network.remove(f) }) { Icon(Icons.Rounded.Close, "Remove folder") }
@@ -338,7 +338,7 @@ private fun AddServer(close: () -> Unit) {
                 val count = entries.count { !it.folder }
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     BigButton("Use this folder", Modifier.fillMaxWidth(), !Network.scanning) { Network.add(l, trail.last()); close() }
-                    Quiet(if (count > 0) "$count songs here. Folders inside are included too." else "All songs in the folders inside are included.", Modifier.padding(top = 6.dp))
+                    Quiet(if (count > 0) "${songCount(count)} here. Folders inside are included too." else "All songs in the folders inside are included.", Modifier.padding(top = 6.dp))
                 }
             }
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(20.dp)) }

@@ -160,7 +160,7 @@ fun SettingsScreen(theme: String, setTheme: (String) -> Unit, openSound: () -> U
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("${Player.songs.size} songs"); Quiet("${Moods.measured} sorted by mood") }
+                Column(Modifier.weight(1f)) { Text(songCount(Player.songs.size)); Quiet("${Moods.measured} sorted by mood") }
                 TextButton({ Player.scan(); Network.scan() }) { Text("Scan again") }
             }
             TextButton({ clearing = true }, contentPadding = PaddingValues(0.dp)) { Text("Clear listening history") }

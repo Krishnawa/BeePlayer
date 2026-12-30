@@ -2,6 +2,8 @@ package com.beeplayer.app
 
 import org.json.JSONObject
 
+fun songCount(n: Int) = if (n == 1) "1 song" else "$n songs"
+
 data class Song(
     /** Stays the same between scans: "m:<id>" on the phone, "n:<smb address>" on the network. */
     val key: String,

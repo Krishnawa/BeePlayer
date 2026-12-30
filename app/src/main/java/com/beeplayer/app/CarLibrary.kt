@@ -44,12 +44,12 @@ object CarLibrary {
         val all = Player.songs
         when (id) {
             ROOT -> listOf(folder("moods", "Moods"), folder("recent", "Recent"), folder("albums", "Albums", grid = true), folder("artists", "Artists"))
-            "moods" -> listOf(play("shuffle", "Shuffle everything", "${all.size} songs")) + Mood.entries.mapNotNull { m ->
+            "moods" -> listOf(play("shuffle", "Shuffle everything", songCount(all.size))) + Mood.entries.mapNotNull { m ->
                 val n = all.count { Moods.map.mood(it.key) == m }
-                if (n > 0) play("mood$CUT${m.name}", m.label, "${m.hint}, $n songs") else null
+                if (n > 0) play("mood$CUT${m.name}", m.label, "${m.hint}, ${songCount(n)}") else null
             }
             "albums" -> all.groupBy { it.album }.toSortedMap(String.CASE_INSENSITIVE_ORDER).entries.take(MOST).map { (a, l) -> folder("album$CUT$a", a, l.first().artist) }
-            "artists" -> all.groupBy { it.artist }.toSortedMap(String.CASE_INSENSITIVE_ORDER).entries.take(MOST).map { (a, l) -> folder("artist$CUT$a", a, "${l.size} songs") }
+            "artists" -> all.groupBy { it.artist }.toSortedMap(String.CASE_INSENSITIVE_ORDER).entries.take(MOST).map { (a, l) -> folder("artist$CUT$a", a, songCount(l.size)) }
             else -> songs(id).map { song(it, id) }
         }
     }
